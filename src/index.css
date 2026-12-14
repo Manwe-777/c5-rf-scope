@@ -1,0 +1,34 @@
+@import 'tailwindcss';
+
+@font-face {
+  font-family: 'Pixel';
+  src: url('./assets/pixel.ttf') format('truetype');
+  font-display: swap;
+}
+
+/* Colours and fonts live here; change them in one place. */
+@theme {
+  --font-ui: 'Pixel', ui-monospace, 'SF Mono', Menlo, monospace;
+  --color-bg: #050a10;
+  --color-panel: #07111b;
+  --color-line: #12293a;
+  --color-text: #cfeaf5;
+  --color-muted: #6f8ea0;
+  --color-accent: #38c6e8;
+  --color-warn: #ffb000;
+  --color-danger: #ff6b5b;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-ui);
+  overflow: hidden;
+}

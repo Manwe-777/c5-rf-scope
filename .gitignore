@@ -1,3 +1,6 @@
-settings.json
-__pycache__/
+node_modules/
+dist/
+dev-dist/
 .DS_Store
+__pycache__/
+*.tsbuildinfo

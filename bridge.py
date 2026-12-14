@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Serves index.html and relays bytes between the C5's serial port and the page.
+"""Serves the built page from dist/ (npm run build) and relays bytes between the C5's serial port and the page.
 
 GET /rx streams everything the C5 sends. POST /tx writes the request body to the C5.
 Needs pyserial: python3 -m pip install pyserial
@@ -21,9 +21,9 @@ try:
 except ImportError:
     sys.exit("pyserial is missing. Run: python3 -m pip install pyserial")
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dist")
 STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "application/javascript", ".css": "text/css", ".ttf": "font/ttf",
-                ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json"}
+                ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".woff2": "font/woff2"}
 # Espressif native USB, then the common USB-serial bridges (CH34x, CP210x, FTDI).
 KNOWN_VIDS = (0x303A, 0x1A86, 0x10C4, 0x0403)
 
