@@ -396,7 +396,7 @@ function applyOtaBusyControls(){
     if(!otaDisabledControls.has(el))otaDisabledControls.set(el,el.disabled);el.disabled=true;
   }
 }
-function enableControls(){const enabled=controlsReady();for(const el of document.querySelectorAll('#source,#controls button,#controls select,#tuneForm input,#peakHold,#clearHold,#levelsForm button,#levelsForm input')){if(el.id==='decodeOpen'||el.closest('#listenPanel')||el.closest('#decodePanel'))continue;el.disabled=!enabled;}for(const id of ['ifGain','rtlAgc'])$(id).disabled=!enabled||!rtlSource(state?.source)||state?.gain<0;$('thresholdInput').disabled=!enabled||!rtlSource(state?.source)||!!state?.sweep;$('duty').disabled=!enabled||state?.source!==1;for(const id of ['coverageNarrow','coverageFocus','coverageChannel','coverageWide'])$(id).disabled=!enabled||state?.source!==1;$('dataLink').disabled=otaBusy;applyOtaBusyControls();}
+function enableControls(){const enabled=controlsReady();for(const el of document.querySelectorAll('#controls button,#controls select,#tuneForm input,#peakHold,#clearHold,#levelsForm button,#levelsForm input')){if(el.id==='decodeOpen'||el.closest('#listenPanel')||el.closest('#decodePanel'))continue;el.disabled=!enabled;}for(const id of ['ifGain','rtlAgc'])$(id).disabled=!enabled||!rtlSource(state?.source)||state?.gain<0;$('thresholdInput').disabled=!enabled||!rtlSource(state?.source)||!!state?.sweep;$('duty').disabled=!enabled||state?.source!==1;for(const id of ['coverageNarrow','coverageFocus','coverageChannel','coverageWide'])$(id).disabled=!enabled||state?.source!==1;$('dataLink').disabled=otaBusy;applyOtaBusyControls();}
 
 function acceptState(next){if(otaBusy||localTakeover)return;const previous=state;
   if(previous&&previous.token===next.token&&Number.isFinite(previous.uptime)&&Number.isFinite(next.uptime)&&next.uptime!==previous.uptime&&!newerSequence(next.uptime>>>0,previous.uptime>>>0))return;
@@ -406,11 +406,11 @@ function acceptState(next){if(otaBusy||localTakeover)return;const previous=state
 
   if(!previous||previous.source!==state.source){sourceControls();frequencyDirty=false;}
 
-  $('source').value=String(state.source);
+  
 
-  $('sourceNotice').hidden=!state.sourceFallback;
+  
 
-  $('sourceNotice').textContent=state.sourceFallback?'USB receiver unavailable. Nooelec settings restored. Connect the selected module and retry.':'';
+  
 
   if(state.source!==1&&$('coverageDialog').open)$('coverageDialog').close();
 
@@ -700,7 +700,7 @@ function stepTune(direction){if(!state)return;const value=Number($('frequency').
 
 $('tuneDown').onclick=()=>stepTune(-1);$('tuneUp').onclick=()=>stepTune(1);
 
-for(const id of ['source','span','gain','ifGain','rtlAgc','fft','speed','palette','step'])$(id).onchange=()=>change(id==='span'&&state.source===3&&Number($(id).value)===1200e6?{center:5390e6,span:1200e6}:{[id]:Number($(id).value)});
+for(const id of ['span','gain','ifGain','rtlAgc','fft','speed','palette','step'])$(id).onchange=()=>change(id==='span'&&state.source===3&&Number($(id).value)===1200e6?{center:5390e6,span:1200e6}:{[id]:Number($(id).value)});
 
 $('pause').onclick=()=>state&&change({paused:!state.paused});$('peakHold').onclick=()=>state&&change({hold:!state.hold});$('clearHold').onclick=()=>change({clearHold:true});
 

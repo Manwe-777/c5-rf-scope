@@ -18,6 +18,7 @@ CUTS = [r'<div class="listen-entry"><button id="listenOpen".*?(?=<details class=
         r'<section id="decodeConsole".*?</section>\n',
         r'<dialog id="wifiDialog">.*?</dialog>\n', r'<dialog id="wifiOffDialog".*?</dialog>\n',
         r'<a class="viewer-link" href="/video">.*?</a>', r'<button id="aiOpen".*?</button>',
+        r'<select id="source".*?</select>', r'<div id="sourceNotice"[^>]*></div>\n',
         r'<script defer src="/(?:audio-meter|listen|decode|listen-p4|ota)\.js"></script>']
 # Whole runs of app.js lines (first line regex, last line regex) that only serve the cut-out Wi-Fi, firmware update, audio and decoder parts.
 APP_CUTS = [  # (first line regex, last line regex, replacement text)
@@ -30,7 +31,12 @@ APP_CUTS = [  # (first line regex, last line regex, replacement text)
     (r"^const openListen=", r"^const openListen=", ""),
 ]
 APP_TEXT = [("if(location.pathname==='/wifi')openWifi();", ""),
-            ("if(!previous&&!$('ssid').value)$('ssid').value=next.network.ssid;", "")]
+            ("if(!previous&&!$('ssid').value)$('ssid').value=next.network.ssid;", ""),
+            ("$('source').value=String(state.source);", ""),
+            ("$('sourceNotice').hidden=!state.sourceFallback;", ""),
+            ("$('sourceNotice').textContent=state.sourceFallback?'USB receiver unavailable. Nooelec settings restored. Connect the selected module and retry.':'';", ""),
+            ("#source,#controls button", "#controls button"),
+            ("for(const id of ['source','span'", "for(const id of ['span'")]
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
