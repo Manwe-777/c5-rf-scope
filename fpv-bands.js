@@ -26,7 +26,7 @@ const SYSTEMS = [
   {id: 'ce', name: 'CE limit', color: '#dce775', width: 0, ch: [[5725, 'CE', 5725, 5875]]},
 ];
 const DEFAULTS = ['ana-r', 'v1-25', 'o3-20', 'o3-40', 'hdzero'];
-const KEY = 'c5-fpv-bands', LANE = 12, GAP = 1;
+const KEY = 'c5-fpv-bands', LANE = 14, GAP = 2, PAD = 3;
 let on = false, selected = new Set(DEFAULTS);
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
@@ -37,18 +37,18 @@ const range = (s, c) => c.length === 4 ? [c[2], c[3]] : [c[0] - s.width / 2, c[0
 const active = () => SYSTEMS.filter(s => selected.has(s.id));
 
 function init() {
-  const controls = document.getElementById('controls'), specWrap = document.querySelector('.spectrum-wrap'),
+  const controls = document.getElementById('controls'), strip = document.getElementById('fpvStrip'),
     waterWrap = document.querySelector('.waterfall-wrap'), canvas = document.getElementById('spectrum');
-  if (!controls || !specWrap || !waterWrap || !canvas || typeof window.c5View !== 'function') return;
+  if (!controls || !strip || !waterWrap || !canvas || typeof window.c5View !== 'function') return;
   const css = document.createElement('style');
   css.textContent = '.fpv-panel{margin:10px 0}.fpv-panel button{width:100%}.fpv-list{margin-top:6px;display:grid;gap:3px}.fpv-list[hidden]{display:none}' +
     '.fpv-list label{display:flex;align-items:center;gap:6px;margin:0;font-size:11px;text-transform:none;letter-spacing:0;cursor:pointer}' +
     '.fpv-list input{margin:0;width:auto}.fpv-list i{width:10px;height:10px;border-radius:2px;flex:none}' +
-    '.fpv-layer{position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none;overflow:hidden;z-index:3}' +
-    '.fpv-layer div{position:absolute;box-sizing:border-box;border:1px solid;font:9px/10px RFMono,monospace;color:#061018;text-align:center;overflow:hidden;white-space:nowrap}' +
+    '.fpv-layer{position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none;overflow:hidden}' +
+    '.fpv-layer div{position:absolute;box-sizing:border-box;border:1px solid;font:10px/12px RFMono,monospace;color:#061018;text-align:center;overflow:hidden;white-space:nowrap}' +
+    '.fpv-layer div.hl{filter:brightness(1.5);z-index:2}' +
     '.fpv-tip{position:absolute;z-index:6;pointer-events:none;padding:4px 7px;background:#07111b;border:1px solid #38c6e8;color:#cfeaf5;font:11px/1.4 RFMono,monospace;white-space:pre}';
   document.head.append(css);
-  for (const w of [specWrap, waterWrap]) if (getComputedStyle(w).position === 'static') w.style.position = 'relative';
 
   const panel = document.createElement('div'); panel.className = 'fpv-panel';
   const toggle = document.createElement('button'); toggle.type = 'button'; toggle.id = 'fpvToggle';
@@ -61,56 +61,56 @@ function init() {
   }
   panel.append(toggle, list);
   (controls.querySelector('details.session') || controls.lastElementChild).before(panel);
-  const specLayer = document.createElement('div'), waterLayer = document.createElement('div'), tip = document.createElement('div');
-  specLayer.className = waterLayer.className = 'fpv-layer'; tip.className = 'fpv-tip'; tip.hidden = true;
-  specWrap.append(specLayer); waterWrap.append(waterLayer); specWrap.append(tip);
+  const layer = document.createElement('div'), tip = document.createElement('div');
+  layer.className = 'fpv-layer'; tip.className = 'fpv-tip'; tip.hidden = true;
+  strip.append(layer); waterWrap.append(tip);
   toggle.onclick = () => {on = !on; save(); render(true);};
 
-  function band(layer, s, c, top, height, view, width, left, label) {
+  const boxes = [];
+  function band(s, c, top, height, view, width, left) {
     const [lo, hi] = range(s, c), x1 = (lo - (view.center / 1e6 - view.span / 2e6)) / (view.span / 1e6) * width,
       x2 = (hi - (view.center / 1e6 - view.span / 2e6)) / (view.span / 1e6) * width;
     if (x2 < 0 || x1 > width) return;
     const d = document.createElement('div');
     d.style.cssText = `left:${left + Math.max(x1, 0)}px;width:${Math.max(Math.min(x2, width) - Math.max(x1, 0), 1)}px;top:${top}px;height:${height}px;` +
       `background:${s.color}99;border-color:${s.color}`;
-    if (label && x2 - x1 >= 26) d.textContent = c[1];
-    layer.append(d);
+    if (x2 - x1 >= 26) d.textContent = c[1];
+    layer.append(d); boxes.push({d, lo, hi});
   }
   let lastKey = '';
   function render(force) {
-    const view = window.c5View(), rect = canvas.getBoundingClientRect(), wrap = specWrap.getBoundingClientRect();
+    const view = window.c5View(), rect = canvas.getBoundingClientRect(), wrap = strip.getBoundingClientRect();
     const key = [on, view.center, view.span, Math.round(rect.width), [...selected].join()].join('|');
     toggle.textContent = on ? 'FPV BANDS ON' : 'FPV BANDS OFF'; toggle.setAttribute('aria-pressed', String(on)); list.hidden = !on;
     if (!force && key === lastKey) return;
-    lastKey = key; specLayer.replaceChildren(); waterLayer.replaceChildren();
+    lastKey = key; layer.replaceChildren(); boxes.length = 0;
+    const lanes = on ? active().length : 0;
+    strip.style.height = lanes ? lanes * (LANE + GAP) + PAD * 2 + 'px' : '0px';
     if (!on || !rect.width) return;
     const left = rect.left - wrap.left;
     active().forEach((s, i) => {
-      for (const c of s.ch) {
-        band(specLayer, s, c, i * (LANE + GAP), LANE, view, rect.width, left, true);
-        band(waterLayer, s, c, i * 5, 4, view, rect.width, left, false);
-      }
+      for (const c of s.ch) band(s, c, PAD + i * (LANE + GAP), LANE, view, rect.width, left);
     });
   }
   const loop = () => {render(false); requestAnimationFrame(loop);};
   loop();
 
   function hover(event) {
-    if (!on) {tip.hidden = true; return;}
-    const view = window.c5View(), rect = canvas.getBoundingClientRect(), x = event.clientX - rect.left;
-    if (x < 0 || x > rect.width) {tip.hidden = true; return;}
-    const mhz = view.center / 1e6 + (x / rect.width - 0.5) * view.span / 1e6, lines = [];
-    for (const s of active()) for (const c of s.ch) {
+    const {mhz, clientX} = event.detail;
+    for (const b of boxes) b.d.classList.toggle('hl', on && mhz >= b.lo && mhz <= b.hi);
+    const lines = [];
+    if (on) for (const s of active()) for (const c of s.ch) {
       const [lo, hi] = range(s, c);
       if (mhz >= lo && mhz <= hi) lines.push(`${s.name}  ${c[1]}  ${Math.round(lo)}-${Math.round(hi)}`);
     }
     if (!lines.length) {tip.hidden = true; return;}
     tip.textContent = lines.join('\n'); tip.hidden = false;
-    const wrap = specWrap.getBoundingClientRect();
-    tip.style.left = Math.min(event.clientX - wrap.left + 12, Math.max(4, wrap.width - tip.offsetWidth - 4)) + 'px';
-    tip.style.top = (active().length * (LANE + GAP) + 6) + 'px';
+    const box = waterWrap.getBoundingClientRect();
+    tip.style.left = Math.max(4, Math.min(clientX - box.left + 12, box.width - tip.offsetWidth - 4)) + 'px';
+    tip.style.top = '30px';
   }
-  for (const w of [specWrap, waterWrap]) {w.addEventListener('pointermove', hover); w.addEventListener('pointerleave', () => {tip.hidden = true;});}
+  document.addEventListener('c5hover', hover);
+  document.addEventListener('c5hoverend', () => {tip.hidden = true; for (const b of boxes) b.d.classList.remove('hl');});
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

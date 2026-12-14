@@ -64,6 +64,21 @@ def cut_lines(name, first, last, replacement=""):
         f.write("\n".join(lines))
 
 
+def restructure_plots():
+    """The empty row between the charts becomes the FPV strip; the waterfall's labels move to the footer."""
+    path = os.path.join(ROOT, "index.html")
+    with open(path, encoding="utf-8") as f:
+        html = f.read()
+    m = re.search(r'<div class="waterfall-toolbar"><span class="plot-title">WATERFALL</span>(.*?)</div>', html, re.S)
+    lcd = re.search(r'<span id="lcdFps">[^<]*</span>', html)
+    if not m or not lcd:
+        sys.exit("sync_ui: waterfall toolbar or footer not found in index.html; the upstream UI changed")
+    html = html.replace(m.group(0), '<div class="waterfall-toolbar" id="fpvStrip"></div>')
+    html = html.replace(lcd.group(0), lcd.group(0) + m.group(1))
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(html)
+
+
 def main():
     if len(sys.argv) != 2 or not os.path.isfile(os.path.join(sys.argv[1], "index.html")):
         sys.exit(__doc__)
@@ -83,7 +98,9 @@ def main():
         edit("index.html", cut, "", flags=re.S)
     # The top bar is taken out of the layout (app.js still updates its elements); only the phone CONTROLS toggle stays, as a floating button.
     edit("index.html", r'<header class="masthead">(.*?)(<button id="mobileControls".*?</button>)(.*?</header>)', r'\2<header class="masthead" hidden>\1\3')
-    edit("index.html", r'(<script defer src="/app\.js"></script>)', r'\1<script defer src="fpv-bands.js"></script>')
+    restructure_plots()
+    edit("index.html", r'(<link rel="stylesheet" href="/style\.css">)', r'\1<link rel="stylesheet" href="c5.css">')
+    edit("index.html", r'(<script defer src="/app\.js"></script>)', r'\1<script defer src="hover-sync.js"></script><script defer src="fpv-bands.js"></script>')
     edit("index.html", r'(href|src)="/([a-z][^"]*)"', r'\1="\2"')
     edit("index.html", r'<link rel="icon" href="data:,">',
          '<link rel="icon" href="icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icons/icon-192.png">'

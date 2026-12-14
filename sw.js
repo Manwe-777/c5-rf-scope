@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Serves the app shell from cache so the page opens offline; the bridge's /rx, /tx and /baud are never touched.
-const CACHE = 'c5-rf-scope-v10';
-const SHELL = ['./', 'index.html', 'style.css', 'pixel.ttf', 'c5-shim.js', 'app.js', 'fpv-bands.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
+const CACHE = 'c5-rf-scope-v11';
+const SHELL = ['./', 'index.html', 'style.css', 'c5.css', 'pixel.ttf', 'c5-shim.js', 'app.js', 'fpv-bands.js', 'hover-sync.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

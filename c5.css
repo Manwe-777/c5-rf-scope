@@ -1,0 +1,10 @@
+/* Layout changes on top of the upstream stylesheet: the band strip between the charts, and the waterfall labels in the footer. */
+.plots{grid-template-rows:48px minmax(120px,24%) 32px auto minmax(90px,1fr) 42px!important}
+#fpvStrip{display:block;position:relative;padding:0;gap:0;overflow:hidden;height:0}
+.plot-footer{font-size:13px;gap:14px;overflow:hidden}
+.plot-footer #lcdFps{display:none}
+.plot-footer #thresholdLabel{color:var(--cyan);font-size:inherit;margin:0}
+.plot-footer .color-legend{margin-left:auto;flex:none}
+#hoverMarker,#hoverFrequency{display:none!important}
+.hs-line{position:absolute;top:0;bottom:0;width:1px;background:#ffb000;pointer-events:none;z-index:5;display:none}
+.hs-label{position:absolute;top:4px;z-index:6;pointer-events:none;padding:1px 6px;background:#07111b;border:1px solid #ffb000;color:#ffb000;font:12px/1.4 RFMono,monospace;display:none;white-space:nowrap}
