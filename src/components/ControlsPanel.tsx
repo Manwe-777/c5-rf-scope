@@ -13,7 +13,7 @@ export function ControlsPanel() {
   const connected = useRadioStore((s) => s.connection !== 'disconnected')
   return (
     <div className="flex h-full flex-col overflow-y-auto">
-      <div className="border-b border-line px-3 py-3 text-sm tracking-widest text-text">C5 RF SCOPE</div>
+      <div className="border-b border-line/70 p-4 text-[15px] font-semibold text-text">C5 RF Scope</div>
       <FrequencyControl />
       <ViewControl />
       <ReceiverControl />
@@ -21,7 +21,7 @@ export function ControlsPanel() {
       <DisplayControl />
       <FpvControl />
       {connected && (
-        <div className="px-3 py-3">
+        <div className="p-4">
           <Button className="w-full" onClick={() => void disconnect()}>
             Disconnect
           </Button>

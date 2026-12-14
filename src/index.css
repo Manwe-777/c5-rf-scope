@@ -1,22 +1,23 @@
+@import '@fontsource-variable/manrope';
 @import 'tailwindcss';
 
-@font-face {
-  font-family: 'Pixel';
-  src: url('./assets/pixel.ttf') format('truetype');
-  font-display: swap;
-}
-
-/* Colours and fonts live here; change them in one place. */
+/* Every colour, the font and the control sizes live here; change them in one place. */
 @theme {
-  --font-ui: 'Pixel', ui-monospace, 'SF Mono', Menlo, monospace;
-  --color-bg: #050a10;
-  --color-panel: #07111b;
-  --color-line: #12293a;
-  --color-text: #cfeaf5;
-  --color-muted: #6f8ea0;
-  --color-accent: #38c6e8;
-  --color-warn: #ffb000;
-  --color-danger: #ff6b5b;
+  --font-ui: 'Manrope Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-bg: #15131c;
+  --color-panel: #1b1824;
+  --color-raised: #242032;
+  --color-line: #2d2940;
+  --color-text: #dcd9e8;
+  --color-muted: #8c87a6;
+  --color-accent: #a98bfa;
+  --color-accent-strong: #8f6cf5;
+  --color-trace: #5fd4c4;
+  --color-warn: #f2b857;
+  --color-danger: #f0787a;
+
+  --radius-ui: 8px;
 }
 
 html,
@@ -30,5 +31,21 @@ body {
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-ui);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
   overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+input[type='checkbox'] {
+  accent-color: var(--color-accent-strong);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-line);
+  border-radius: 8px;
+  border: 3px solid var(--color-panel);
 }

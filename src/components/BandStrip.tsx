@@ -11,7 +11,7 @@ import { HoverLine } from './HoverLine'
 
 const LANE = 14
 const GAP = 2
-const PAD = 3
+const PAD = 6
 
 /** One lane per enabled FPV system between the two plots; hovering lists what uses the frequency. */
 export function BandStrip() {
@@ -41,7 +41,7 @@ export function BandStrip() {
             return (
               <div
                 key={`${system.id}-${c.label}-${c.centre}`}
-                className="absolute flex items-center justify-center overflow-hidden whitespace-nowrap rounded-sm text-[10px] leading-none text-black"
+                className="absolute flex items-center justify-center overflow-hidden whitespace-nowrap rounded text-[10px] font-medium leading-none text-bg"
                 style={{
                   left: `${left * 100}%`,
                   width: `${(right - left) * 100}%`,
@@ -49,7 +49,7 @@ export function BandStrip() {
                   height: LANE,
                   background: system.color,
                   opacity: hot ? 1 : 0.7,
-                  outline: hot ? '1px solid white' : undefined,
+                  outline: hot ? '1.5px solid #dcd9e8' : undefined,
                 }}
               >
                 {c.label}
@@ -60,7 +60,7 @@ export function BandStrip() {
       <HoverLine />
       {active.length > 0 && fraction !== null && (
         <div
-          className="pointer-events-none absolute top-1 z-10 max-w-64 rounded-sm border border-line bg-black/85 px-2 py-1 text-[11px] text-text"
+          className="pointer-events-none absolute top-1 z-10 max-w-64 rounded-lg bg-raised/95 px-2.5 py-1.5 text-xs text-text shadow-lg shadow-black/30"
           style={{ left: `${fraction * 100}%`, transform: fraction > 0.7 ? 'translateX(calc(-100% - 8px))' : 'translateX(8px)' }}
         >
           {active.map((m, i) => (

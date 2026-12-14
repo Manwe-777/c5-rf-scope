@@ -24,7 +24,7 @@ export function ViewControl() {
           5 GHz sweep
         </Button>
         <Button className="col-span-2" active={span === 40_000_000} onClick={() => patch({ span: 40_000_000 })}>
-          40 MHz focused view
+          40 MHz focused
         </Button>
       </div>
       <Field label="Span">

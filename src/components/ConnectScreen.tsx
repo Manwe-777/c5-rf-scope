@@ -17,15 +17,15 @@ export function ConnectScreen() {
 
   const serial = 'serial' in navigator
   return (
-    <div className="absolute inset-0 z-20 flex items-center justify-center bg-bg/85 p-4 backdrop-blur-sm">
-      <div className="flex w-full max-w-sm flex-col gap-3 rounded-sm border border-line bg-panel p-5">
-        <h1 className="text-sm tracking-widest text-accent">C5 RF SCOPE</h1>
+    <div className="absolute inset-0 z-20 flex items-center justify-center bg-bg/80 p-4 backdrop-blur-sm">
+      <div className="flex w-full max-w-sm flex-col gap-4 rounded-xl bg-panel p-6 shadow-2xl shadow-black/40">
+        <h1 className="text-base font-semibold text-text">C5 RF Scope</h1>
         <p className="text-xs text-muted">Spectrum and waterfall for an ESP32-C5 running the RF Scope firmware.</p>
         {connection === 'connecting' ? (
           <p className="text-xs text-warn">{message || 'Connecting…'}</p>
         ) : (
           <>
-            {serial && <Button onClick={() => void connectSerial()}>Connect over USB</Button>}
+            {serial && <Button active onClick={() => void connectSerial()}>Connect over USB</Button>}
             {bridge && <Button onClick={() => void connectBridge()}>Connect through bridge</Button>}
             {!serial && !bridge && (
               <p className="text-xs text-warn">This browser has no Web Serial. Use desktop Chrome or Edge, or run bridge.py and open the page it serves.</p>

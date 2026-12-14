@@ -13,10 +13,10 @@ export function HoverLine({ showLabel = false }: { showLabel?: boolean }) {
   const flip = fraction > 0.85
   return (
     <>
-      <div className="pointer-events-none absolute inset-y-0 w-px bg-white/60" style={{ left: `${fraction * 100}%` }} />
+      <div className="pointer-events-none absolute inset-y-0 w-px bg-text/50" style={{ left: `${fraction * 100}%` }} />
       {showLabel && (
         <div
-          className="pointer-events-none absolute top-1 rounded-sm bg-black/70 px-1 text-[11px] text-white"
+          className="pointer-events-none absolute top-1 rounded-md bg-raised/95 px-1.5 py-0.5 text-xs text-text"
           style={{ left: `${fraction * 100}%`, transform: flip ? 'translateX(calc(-100% - 4px))' : 'translateX(4px)' }}
         >
           {formatMhz(frequencyAt(fraction, center, span), 2)} MHz

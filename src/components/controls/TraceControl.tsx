@@ -9,14 +9,14 @@ export function TraceControl() {
   const patch = useRadioStore((s) => s.patch)
   return (
     <Section title="Trace">
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 gap-2 [&>button]:px-1">
         <Button active={paused} onClick={() => patch({ paused: !paused })}>
           {paused ? 'Resume' : 'Pause'}
         </Button>
         <Button active={hold} onClick={() => patch({ hold: !hold })}>
-          Peak hold
+          Hold
         </Button>
-        <Button onClick={() => patch({ clearHold: true })}>Reset hold</Button>
+        <Button onClick={() => patch({ clearHold: true })}>Clear</Button>
       </div>
     </Section>
   )

@@ -30,13 +30,13 @@ export function App() {
         <button
           type="button"
           onClick={() => setOpen(!open)}
-          className="absolute right-2 top-2 z-30 rounded-sm border border-line bg-panel px-2 py-1 text-xs text-text md:hidden"
+          className="absolute right-2 top-2 z-30 rounded-ui bg-raised px-3 py-1.5 text-xs font-medium text-text md:hidden"
         >
-          {open ? 'CLOSE' : 'CONTROLS'}
+          {open ? 'Close' : 'Controls'}
         </button>
       </main>
       <aside
-        className={`${open ? 'absolute inset-y-0 right-0 z-20 w-72 max-w-full' : 'hidden'} border-l border-line bg-panel md:static md:block md:w-72 md:shrink-0`}
+        className={`${open ? 'absolute inset-y-0 right-0 z-20 w-72 max-w-full' : 'hidden'} border-l border-line/70 bg-panel md:static md:block md:w-72 md:shrink-0`}
       >
         <ControlsPanel />
       </aside>

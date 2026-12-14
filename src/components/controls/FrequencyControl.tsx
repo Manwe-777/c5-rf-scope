@@ -6,6 +6,7 @@ import { tuneFrequency } from '../../lib/tuneFrequency'
 import { useRadioStore } from '../../state/useRadioStore'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
+import { Input } from '../ui/Input'
 import { Section } from '../ui/Section'
 import { Select } from '../ui/Select'
 
@@ -29,18 +30,14 @@ export function FrequencyControl() {
   return (
     <Section title="Frequency">
       <form onSubmit={submit} className="flex gap-2">
-        <input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          inputMode="decimal"
-          aria-label="Centre frequency in MHz"
-          className="min-w-0 flex-1 rounded-sm border border-line bg-bg px-2 py-1.5 text-sm text-text outline-none focus:border-accent"
-        />
-        <Button type="submit">Tune</Button>
+        <Input value={text} onChange={(e) => setText(e.target.value)} inputMode="decimal" aria-label="Centre frequency in MHz" />
+        <Button type="submit" active>
+          Tune
+        </Button>
       </form>
-      {error && <p className="text-[11px] text-danger">{error}</p>}
+      {error && <p className="text-xs text-danger">{error}</p>}
       <div className="flex items-end gap-2">
-        <Button onClick={() => nudge(-1)} aria-label="Tune down">
+        <Button className="w-9 px-0" onClick={() => nudge(-1)} aria-label="Tune down">
           −
         </Button>
         <div className="flex-1">
@@ -54,7 +51,7 @@ export function FrequencyControl() {
             </Select>
           </Field>
         </div>
-        <Button onClick={() => nudge(1)} aria-label="Tune up">
+        <Button className="w-9 px-0" onClick={() => nudge(1)} aria-label="Tune up">
           +
         </Button>
       </div>

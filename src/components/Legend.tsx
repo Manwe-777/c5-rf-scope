@@ -18,9 +18,9 @@ export function Legend() {
     ctx.putImageData(image, 0, 0)
   }, [palette])
   return (
-    <span className="flex items-center gap-1.5">
+    <span className="flex items-center gap-2">
       <span>{floor}</span>
-      <canvas ref={ref} width={256} height={1} className="h-2.5 w-24 rounded-sm" />
+      <canvas ref={ref} width={256} height={1} className="h-2 w-28 rounded-full" />
       <span>{floor + range} dBFS</span>
     </span>
   )

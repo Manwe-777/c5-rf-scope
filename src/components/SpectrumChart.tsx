@@ -12,10 +12,10 @@ import { rowBus } from '../state/rowBus'
 import { useRadioStore } from '../state/useRadioStore'
 import { HoverLine } from './HoverLine'
 
-const TRACE = '#38c6e8'
-const HOLD = '#ffb000'
-const GRID = 'rgba(111,142,160,0.18)'
-const LABEL = 'rgba(207,234,245,0.55)'
+const TRACE = '#5fd4c4'
+const HOLD = '#f2b857'
+const GRID = 'rgba(140,135,166,0.14)'
+const LABEL = 'rgba(140,135,166,0.9)'
 
 export function SpectrumChart() {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -44,7 +44,7 @@ export function SpectrumChart() {
     const ratio = window.devicePixelRatio || 1
     const { width, height } = size
     ctx.clearRect(0, 0, width, height)
-    ctx.font = `${12 * ratio}px Pixel, monospace`
+    ctx.font = `${12 * ratio}px 'Manrope Variable', sans-serif`
     ctx.lineWidth = 1
 
     const yOf = (db: number) => height - ((db - settings.floor) / settings.range) * height
@@ -56,7 +56,7 @@ export function SpectrumChart() {
       ctx.moveTo(0, y)
       ctx.lineTo(width, y)
       ctx.stroke()
-      ctx.fillText(`${db}`, 4 * ratio, y - 3 * ratio)
+      ctx.fillText(`${db}`, 8 * ratio, y - 5 * ratio)
     }
     const span = settings.span
     for (const hz of niceTicks(settings.center - span / 2, settings.center + span / 2, 10)) {
@@ -119,7 +119,7 @@ function draw(ctx: CanvasRenderingContext2D, columns: Uint8Array, yOf: (db: numb
     ctx.lineTo(width, ctx.canvas.height)
     ctx.lineTo(0, ctx.canvas.height)
     ctx.closePath()
-    ctx.fillStyle = 'rgba(56,198,232,0.10)'
+    ctx.fillStyle = 'rgba(95,212,196,0.09)'
     ctx.fill()
   }
 }
