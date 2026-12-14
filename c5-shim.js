@@ -548,7 +548,9 @@ function buildOverlay() {
   css.textContent = '#c5Connect{position:fixed;right:18px;bottom:18px;z-index:50;display:flex;gap:12px;align-items:center;padding:10px 14px;' +
     'background:#07111b;border:1px solid #38c6e8;border-radius:4px;font-family:RFMono,monospace;color:#9fdcf0;max-width:min(560px,90vw)}' +
     '#c5Connect button{font:inherit;padding:8px 14px;color:#06121c;background:#38c6e8;border:0;border-radius:3px;cursor:pointer;white-space:nowrap}' +
-    '#c5Connect span{font-size:13px;line-height:1.35}a[href="video"],a[href="ai.html"],#aiOpen{display:none!important}';
+    '#c5Connect span{font-size:13px;line-height:1.35}' +
+    '.masthead{display:none!important}.workspace{height:100dvh!important}' +
+    '@media(max-width:850px){#mobileControls{position:fixed;top:8px;right:8px;z-index:40;display:block;padding:6px 10px;font:inherit;font-size:12px}}';
   document.head.append(css);
   box = document.createElement('div'); box.id = 'c5Connect';
   button = document.createElement('button'); note = document.createElement('span');

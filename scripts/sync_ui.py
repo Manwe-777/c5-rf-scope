@@ -81,6 +81,8 @@ def main():
             f.write(text.replace(old, new))
     for cut in CUTS:
         edit("index.html", cut, "", flags=re.S)
+    # The top bar is taken out of the layout (app.js still updates its elements); only the phone CONTROLS toggle stays, as a floating button.
+    edit("index.html", r'<header class="masthead">(.*?)(<button id="mobileControls".*?</button>)(.*?</header>)', r'\2<header class="masthead" hidden>\1\3')
     edit("index.html", r'(href|src)="/([a-z][^"]*)"', r'\1="\2"')
     edit("index.html", r'<link rel="icon" href="data:,">',
          '<link rel="icon" href="icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icons/icon-192.png">'
