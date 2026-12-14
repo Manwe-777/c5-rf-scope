@@ -60,8 +60,8 @@ export function BandStrip() {
       <HoverLine />
       {active.length > 0 && fraction !== null && (
         <div
-          className="pointer-events-none absolute top-1 z-10 max-w-64 rounded-lg bg-raised/95 px-2.5 py-1.5 text-xs text-text shadow-lg shadow-black/30"
-          style={{ left: `${fraction * 100}%`, transform: fraction > 0.7 ? 'translateX(calc(-100% - 8px))' : 'translateX(8px)' }}
+          className="pointer-events-none absolute top-1 z-10 whitespace-nowrap rounded-lg bg-raised/95 px-2.5 py-1.5 text-xs text-text shadow-lg shadow-black/30"
+          style={fraction > 0.7 ? { right: `calc(${(1 - fraction) * 100}% + 8px)` } : { left: `calc(${fraction * 100}% + 8px)` }}
         >
           {active.map((m, i) => (
             <div key={i}>
