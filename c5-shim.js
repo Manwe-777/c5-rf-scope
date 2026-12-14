@@ -427,6 +427,7 @@ class Radio {
 /* ---------- what the UI talks to ---------- */
 const hub = new Hub();
 let radio = null, link = null;
+window.c5View = () => ({center: hub.s.center, span: hub.s.span});
 
 const jsonResponse = (status, body) => new Response(JSON.stringify(body), {status, headers: {'Content-Type': 'application/json', 'Cache-Control': 'no-store'}});
 const realFetch = window.fetch.bind(window);

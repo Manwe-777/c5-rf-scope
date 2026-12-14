@@ -13,6 +13,7 @@ Open the page in desktop Chrome or Edge, press **Connect C5 (USB)** and choose t
 - Fixed views of 1 to 40 MHz, tuned to any frequency in 2130–2730 or 4790–5990 MHz.
 - 2.4 GHz and 5 GHz sweeps (80 to 1200 MHz wide).
 - Gain, FFT size, waterfall speed and colour, levels, peak hold, pause.
+- **FPV bands**: a toggle in the controls panel marks where analog (A, B, E, F, Race), DJI V1/O3, HDZero and Walksnail channels sit, plus Wi-Fi and the FCC/CE limits. Hover a frequency to see which systems use it. Channel centres follow [Oscar Liang's chart](https://oscarliang.com/fpv-channels) and are approximate.
 - Settings are kept in the browser.
 
 ## Flash the board
