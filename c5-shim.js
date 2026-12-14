@@ -11,7 +11,7 @@ const FIXED_SPANS = {1000000: [2000000, 11, 6], 5000000: [8000000, 11, 7], 10000
   20000000: [26666667, 20, 9], 40000000: [80000000, 40, 0]}; // span: [ADC rate, filter, rate code]
 const SWEEP_SPANS = [80000000, 160000000, 320000000, 600000000, 1200000000];
 const SAVED_KEYS = ['center', 'span', 'gain', 'fft', 'speed', 'palette', 'floor', 'range', 'threshold', 'step'];
-const SETTINGS_KEY = 'c5-rf-settings';
+const SETTINGS_KEY = 'c5-rf-settings', LEVELS_KEY = 'c5-rf-levels';
 const T0 = performance.now();
 const millis = () => (performance.now() - T0) >>> 0;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -62,11 +62,14 @@ class Hub {
     this.clients = 0; this.command = 0; this.revision = 1; this.epoch = 1; this.applied = 0; this.version = 1;
     this.row = null; this.rows = this.ffts = this.bytes = this.recoveries = 0;
     this.sweepUs = 0; this.lastRowMs = 0; this.subscribers = new Set();
+    this.levels = {}; this.autoRows = -1; // floor/range per view mode; autoRows counts rows until a new mode is auto-levelled
     this.s = {center: 2442000000, span: 5000000, gain: -1, fft: 1024, speed: 20, palette: 0, floor: -100, range: 70,
       threshold: -55, step: 2, paused: false, hold: false, receiver: 0, holdRevision: 0, message: 'Choose the C5 to start'};
     this.load();
   }
+  mode() {return isSweep(this.s.span) ? 'sweep' : 'fixed';}
   load() {
+    try {this.levels = JSON.parse(localStorage.getItem(LEVELS_KEY) || '{}') || {};} catch (e) {this.levels = {};}
     try {
       const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
       if (saved && typeof saved === 'object') {
@@ -75,9 +78,10 @@ class Hub {
       }
     } catch (e) {}
     this.command = 0; this.revision = 1; this.epoch = 1; this.s.receiver = 0; // a fresh start, not a user command
+    this.autoRows = this.levels[this.mode()] ? -1 : 0;
   }
   save() {
-    try {const o = {}; for (const k of SAVED_KEYS) o[k] = this.s[k]; localStorage.setItem(SETTINGS_KEY, JSON.stringify(o));} catch (e) {}
+    try {const o = {}; for (const k of SAVED_KEYS) o[k] = this.s[k]; localStorage.setItem(SETTINGS_KEY, JSON.stringify(o)); localStorage.setItem(LEVELS_KEY, JSON.stringify(this.levels));} catch (e) {}
   }
   bump() {this.version++; this.notify();}
   notify() {for (const f of this.subscribers) f();}
@@ -124,9 +128,15 @@ class Hub {
     const has = (...ks) => ks.some(k => k in n);
     if (('autoLevel' in n && has('resetLevels', 'floor', 'range')) || ('resetLevels' in n && has('floor', 'range'))) return bad;
     const s = this.s; let radio = false;
+    const oldMode = this.mode(), explicitLevels = has('floor', 'range', 'autoLevel', 'resetLevels');
     if ('center' in n || 'span' in n) {
       const [c, sp] = normalize(n.center ?? s.center, n.span ?? s.span);
       if (c !== s.center || sp !== s.span) {s.center = c; s.span = sp; radio = true;}
+    }
+    if (this.mode() !== oldMode && !explicitLevels) {
+      this.levels[oldMode] = {floor: s.floor, range: s.range};
+      const saved = this.levels[this.mode()];
+      if (saved) {s.floor = saved.floor; s.range = saved.range; this.autoRows = -1;} else this.autoRows = 0;
     }
     for (const k of ['gain', 'fft']) if (k in n && n[k] !== s[k]) {s[k] = n[k]; radio = true;}
     for (const k of ['speed', 'palette', 'floor', 'range', 'threshold', 'step', 'paused', 'hold']) if (k in n) s[k] = n[k];
@@ -136,6 +146,7 @@ class Hub {
       s.floor = Math.trunc(Math.min(Math.max(this.row.lo - 6, -115), -20));
       s.range = Math.trunc(Math.min(Math.max(this.row.hi + 4 - s.floor, 20), 100));
     }
+    if (this.autoRows < 0 || explicitLevels) {this.levels[this.mode()] = {floor: s.floor, range: s.range}; if (explicitLevels) this.autoRows = -1;}
     if (radio) {this.revision++; this.epoch++; s.receiver = 1; this.row = null;}
     this.command++; this.bump(); this.save();
     return [this.command, null];
@@ -148,7 +159,14 @@ class Hub {
     const lo = p10 / 2 - 120, hi = max / 2 - 120;
     this.row = {data, gap, seq, at: millis(), interval: intervalUs, rev: this.revision, epoch: this.epoch, center: this.s.center,
       span: this.s.span, fft: this.s.fft, bins: data.length, lo, hi, peak: Math.trunc(hi)};
-    this.lastRowMs = this.row.at; this.rows++; this.notify();
+    this.lastRowMs = this.row.at; this.rows++;
+    if (this.autoRows >= 0 && ++this.autoRows >= 3) { // first time in this view mode: fit the levels to what the board reports
+      const s = this.s;
+      s.floor = Math.trunc(Math.min(Math.max(lo - 6, -115), -20));
+      s.range = Math.trunc(Math.min(Math.max(hi + 4 - s.floor, 20), 100));
+      this.levels[this.mode()] = {floor: s.floor, range: s.range}; this.autoRows = -1; this.version++; this.save();
+    }
+    this.notify();
   }
 }
 
