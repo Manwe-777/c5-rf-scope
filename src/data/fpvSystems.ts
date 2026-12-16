@@ -56,3 +56,6 @@ export const FPV_SYSTEMS: FpvSystem[] = [
 ]
 
 export const DEFAULT_FPV_SYSTEMS = ['ana-r', 'v1-25', 'o3-20', 'o3-40', 'hdzero']
+
+/** The analog video bands, the only systems the board can show a picture for. */
+export const ANALOG_BANDS = FPV_SYSTEMS.filter((system) => system.id.startsWith('ana-'))

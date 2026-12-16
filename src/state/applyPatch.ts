@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { isSweep } from '../lib/isSweep'
 import { normalizeBand } from '../lib/normalizeBand'
+import { tuneFrequency } from '../lib/tuneFrequency'
 import type { Levels, Settings, ViewMode } from './settings'
 
 export interface ControlState {
@@ -30,7 +31,10 @@ export function applyPatch(state: ControlState, patch: Patch): ControlState {
   const oldMode = modeOf(state.settings)
   const explicitLevels = 'floor' in patch || 'range' in patch || !!resetLevels
 
-  if ('center' in patch || 'span' in patch) {
+  if (settings.video) {
+    // The span is kept for the way back to the spectrum; video follows the carrier alone.
+    settings.center = tuneFrequency(settings.center)
+  } else if ('center' in patch || 'span' in patch || 'video' in patch) {
     const [center, span] = normalizeBand(settings.center, settings.span)
     settings.center = center
     settings.span = span
@@ -42,7 +46,8 @@ export function applyPatch(state: ControlState, patch: Patch): ControlState {
   }
 
   const radioChanged =
-    settings.center !== state.settings.center || settings.span !== state.settings.span || settings.gain !== state.settings.gain || settings.fft !== state.settings.fft
+    settings.center !== state.settings.center || settings.span !== state.settings.span || settings.gain !== state.settings.gain || settings.fft !== state.settings.fft ||
+    settings.video !== state.settings.video || settings.videoWidth !== state.settings.videoWidth || settings.videoOffset !== state.settings.videoOffset
 
   const mode = modeOf(settings)
   if (mode !== oldMode && !explicitLevels) {

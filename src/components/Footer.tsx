@@ -6,6 +6,7 @@ import { isSweep } from '../lib/isSweep'
 import { rateFor } from '../lib/rateFor'
 import { useRadioStore } from '../state/useRadioStore'
 import { Legend } from './Legend'
+import { VideoFooter } from './VideoFooter'
 
 const STATUS = { disconnected: 'Offline', connecting: 'Connecting', tuning: 'Tuning', live: 'Live', error: 'Retrying' } as const
 
@@ -24,15 +25,23 @@ export function Footer() {
     <footer className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1 border-t border-line/70 bg-panel px-4 py-2 text-xs text-muted">
       <span className={connection === 'live' ? 'text-accent' : connection === 'error' ? 'text-danger' : 'text-warn'}>
         ● {STATUS[connection]}
-        {connection === 'live' && ` ${fps} FPS`}
+        {connection === 'live' && !settings.video && ` ${fps} FPS`}
       </span>
-      <span>{detail}</span>
-      <span>{settings.speed}s / screen</span>
-      <span>{peak ? `Peak ${formatMhz(peak.hz, 2)} MHz ${peak.db.toFixed(1)} dBFS` : 'Peak --'}</span>
+      {settings.video ? (
+        <VideoFooter />
+      ) : (
+        <>
+          <span>{detail}</span>
+          <span>{settings.speed}s / screen</span>
+          <span>{peak ? `Peak ${formatMhz(peak.hz, 2)} MHz ${peak.db.toFixed(1)} dBFS` : 'Peak --'}</span>
+        </>
+      )}
       {connection === 'error' && message && <span className="text-danger">{message}</span>}
-      <span className="ml-auto">
-        <Legend />
-      </span>
+      {!settings.video && (
+        <span className="ml-auto">
+          <Legend />
+        </span>
+      )}
     </footer>
   )
 }

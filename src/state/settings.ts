@@ -14,6 +14,12 @@ export interface Settings {
   step: number
   paused: boolean
   hold: boolean
+  /** Watch analog video on the centre frequency instead of the spectrum. */
+  video: boolean
+  /** Luminance samples per video line. */
+  videoWidth: number
+  /** Where the receiver tunes relative to the video carrier, in Hz. */
+  videoOffset: number
   /** Bumped by "reset hold" so the plots know to start a fresh peak trace. */
   holdRevision: number
 }
@@ -37,5 +43,8 @@ export const DEFAULT_SETTINGS: Settings = {
   step: 1,
   paused: false,
   hold: false,
+  video: false,
+  videoWidth: 64,
+  videoOffset: -2_000_000,
   holdRevision: 0,
 }

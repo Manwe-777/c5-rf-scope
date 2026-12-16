@@ -15,7 +15,32 @@ export interface RadioConfig {
   span: number
   gain: number
   fft: number
+  /** Set when the board should stream video instead of spectra. */
+  video: VideoConfig | null
   revision: number
 }
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'tuning' | 'live' | 'error'
+
+/** What the board needs to demodulate analog FM video. */
+export interface VideoConfig {
+  /** Luminance samples per line. */
+  width: number
+  /** Where the receiver tunes relative to the video carrier, in Hz. */
+  offset: number
+}
+
+/** One checked VFL (luminance) or VFC (colour) frame of line records from the board's FM video demodulator. */
+export interface VideoPacket {
+  kind: 'luma' | 'colour'
+  seq: number
+  /** Records in the payload. */
+  count: number
+  /** Bytes per record after its 8-byte header. */
+  width: number
+  /** Luma only: bit 0 line lock, bit 1 vertical lock, bit 2 NTSC, bit 3 sync tip at the highest frequency. */
+  state: number
+  tipKhz: number
+  blankKhz: number
+  payload: Uint8Array
+}

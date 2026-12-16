@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useRadioStore } from '../state/useRadioStore'
+import { videoBus } from '../video/videoBus'
 import { BridgeLink } from './BridgeLink'
 import type { Link } from './Link'
 import { Radio, type RadioHost } from './Radio'
@@ -8,10 +9,12 @@ import { SerialLink } from './SerialLink'
 const host: RadioHost = {
   wanted: () => {
     const { settings, revision } = useRadioStore.getState()
-    return { center: settings.center, span: settings.span, gain: settings.gain, fft: settings.fft, revision }
+    const video = settings.video ? { width: settings.videoWidth, offset: settings.videoOffset } : null
+    return { center: settings.center, span: settings.span, gain: settings.gain, fft: settings.fft, video, revision }
   },
   paused: () => useRadioStore.getState().settings.paused,
   onRow: (row, sweepUs) => useRadioStore.getState().handleRow(row, sweepUs),
+  onVideo: (packet) => videoBus.publish(packet, performance.now()),
   onTuning: () => useRadioStore.getState().setConnection('tuning'),
   onLive: (revision) => useRadioStore.getState().setLive(revision),
   onFault: (message) => useRadioStore.getState().setConnection('error', message),

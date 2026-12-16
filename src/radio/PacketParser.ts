@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { crc32 } from '../lib/crc32'
+import { parseVideoHeader } from './parseVideoHeader'
+import type { VideoPacket } from './types'
 
 export interface ParserHandlers {
   onSpectrum(packet: Uint8Array): void
   onSweep(packet: Uint8Array): void
+  onVideo(packet: VideoPacket): void
   onLine(line: string): void
   onCorrupt(): void
 }
@@ -17,7 +20,7 @@ const enum Kind {
 
 const MARKERS = ['SPC1', 'SWP1', 'SPS1']
 
-// Splits the board's byte stream into CRC-checked binary packets and text reply lines.
+// Splits the board's byte stream into CRC-checked binary packets, video frames and text reply lines.
 export class PacketParser {
   crcFailures = 0
   private buf = new Uint8Array(1 << 16)
@@ -111,7 +114,30 @@ export class PacketParser {
           o++
           continue
         }
-        if (newline < 512) this.handlers.onLine(String.fromCharCode(...b.subarray(o, end)).replace(/\r/g, ''))
+        if (newline < 512) {
+          const line = String.fromCharCode(...b.subarray(o, end)).replace(/\r/g, '')
+          // A video frame is a text header line followed by its binary line records.
+          const video = b[o] === 0x56 && b[o + 1] === 0x46 ? parseVideoHeader(line) : null
+          if (video) {
+            const start = end + 1
+            if (n - start < video.size) break
+            const { crc, size, ...packet } = video
+            if (crc32(b, start, start + size) === crc) {
+              this.handlers.onVideo({ ...packet, payload: b.slice(start, start + size) })
+              o = start + size
+              continue
+            }
+            this.crcFailures++
+            this.handlers.onCorrupt()
+            // Damage inside the records leaves the next header right behind them: skip the records too, so
+            // their bytes are not read as text that swallows that header.
+            const next = b[start + size]
+            if (start + size === n || (next >= 32 && next < 127)) {
+              o = start + size
+              continue
+            }
+          } else this.handlers.onLine(line)
+        }
         o += newline + 1
         continue
       }

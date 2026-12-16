@@ -47,4 +47,24 @@ describe('applyPatch', () => {
     const next = applyPatch(start({ floor: -60, range: 30 }), { resetLevels: true, clearHold: true })
     expect(next.settings).toMatchObject({ floor: -100, range: 70, holdRevision: 1 })
   })
+
+  it('switching to video retunes the board and starts the picture over', () => {
+    const next = applyPatch(start(), { video: true })
+    expect(next.revision).toBe(2)
+    expect(next.epoch).toBe(2)
+  })
+
+  it('video follows the carrier anywhere in the band, even with a wide sweep remembered', () => {
+    const video = applyPatch(start({ span: 1_200_000_000, center: 5_390_000_000 }), { video: true, center: 5_945_000_000 })
+    expect(video.settings.center).toBe(5_945_000_000)
+    expect(video.settings.span).toBe(1_200_000_000)
+    const back = applyPatch(video, { video: false })
+    expect(back.settings.center).toBe(5_390_000_000)
+  })
+
+  it('a change of video detail or offset restarts the stream', () => {
+    const video = start({ video: true })
+    expect(applyPatch(video, { videoWidth: 128 }).revision).toBe(2)
+    expect(applyPatch(video, { videoOffset: 2_000_000 }).revision).toBe(2)
+  })
 })

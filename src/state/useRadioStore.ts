@@ -2,9 +2,11 @@
 import { create } from 'zustand'
 import { levelsFromRow } from '../lib/levelsFromRow'
 import { normalizeBand } from '../lib/normalizeBand'
+import { tuneFrequency } from '../lib/tuneFrequency'
 import type { ConnectionState, Row } from '../radio/types'
 import { applyPatch, modeOf, type ControlState, type Patch } from './applyPatch'
 import { loadSaved, mergeSettings } from './persistence'
+import { videoBus } from '../video/videoBus'
 import { rowBus } from './rowBus'
 
 interface RadioStore extends ControlState {
@@ -22,9 +24,13 @@ interface RadioStore extends ControlState {
 function initialControlState(): ControlState {
   const saved = loadSaved()
   const settings = mergeSettings(saved.settings)
-  const [center, span] = normalizeBand(settings.center, settings.span)
-  settings.center = center
-  settings.span = span
+  if (settings.video) {
+    settings.center = tuneFrequency(settings.center)
+  } else {
+    const [center, span] = normalizeBand(settings.center, settings.span)
+    settings.center = center
+    settings.span = span
+  }
   return { settings, levels: saved.levels, revision: 1, epoch: 1, autoRows: saved.levels[modeOf(settings)] ? -1 : 0 }
 }
 
@@ -40,7 +46,10 @@ export const useRadioStore = create<RadioStore>((set, get) => ({
   patch: (patch) => {
     const before = get()
     const next = applyPatch(before, patch)
-    if (next.epoch !== before.epoch) rowBus.clear()
+    if (next.epoch !== before.epoch) {
+      rowBus.clear()
+      videoBus.clear()
+    }
     set({ ...next, ...(next.revision !== before.revision && before.connection === 'live' ? { connection: 'tuning' as const } : {}) })
   },
 

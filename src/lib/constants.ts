@@ -10,3 +10,13 @@ export const GAIN_VALUES = [-1, 0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100] as c
 export const FFT_SIZES = [256, 512, 1024, 2048] as const
 export const HISTORY_SECONDS = [5, 10, 20, 40] as const
 export const SWEEP_BINS = 2048
+export const VIDEO_WIDTHS = [48, 64, 96, 128] as const
+export const VIDEO_OFFSETS_HZ = [-4_000_000, -3_000_000, -2_000_000, -1_000_000, 1_000_000, 2_000_000, 3_000_000, 4_000_000] as const
+/** The demodulator needs a fixed gain; this percentage stands in for Auto. */
+export const VIDEO_AUTO_GAIN = 70
+export const VIDEO_FILTER_MHZ = 20
+/** Bytes per second the video stream may use: native USB, and the share of a UART's byte rate. */
+export const VIDEO_USB_BYTES_PER_SECOND = 850_000
+export const VIDEO_UART_SHARE = 0.9
+/** A picture row keeps showing its neighbour's line until its own field has been silent this long. */
+export const VIDEO_FIELD_STALE_MS = 300

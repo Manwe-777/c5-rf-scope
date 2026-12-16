@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { isSweep } from '../lib/isSweep'
 import { useRadioStore } from '../state/useRadioStore'
+import { videoBus } from '../video/videoBus'
+import { demoVideoPacket } from './demoVideoPacket'
 
 // Dev only (?demo): feeds synthetic rows so the plots can be checked without a board.
 export function startDemo(): void {
@@ -8,7 +10,9 @@ export function startDemo(): void {
   store.setConnection('live')
   let seq = 0
   setInterval(() => {
-    const { settings, revision } = useRadioStore.getState()
+    const { settings, revision, connection } = useRadioStore.getState()
+    if (connection === 'tuning') useRadioStore.getState().setLive(revision)
+    if (settings.video) return videoBus.publish(demoVideoPacket(settings.videoWidth, performance.now()), performance.now())
     const n = isSweep(settings.span) ? 2048 : 1024
     const data = new Uint8Array(n)
     const t = performance.now() / 1000

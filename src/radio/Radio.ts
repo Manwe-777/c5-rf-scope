@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { VIDEO_AUTO_GAIN, VIDEO_FILTER_MHZ } from '../lib/constants'
 import { FIXED_SPANS } from '../lib/fixedSpans'
 import { isSweep } from '../lib/isSweep'
+import { tuneFrequency } from '../lib/tuneFrequency'
 import { BAUD_DEFAULT, BAUD_TARGET, type Link } from './Link'
 import { PacketParser } from './PacketParser'
 import { decodeSpectrumPacket, decodeSweepPacket } from './decodePackets'
-import type { RadioConfig, Row } from './types'
+import { videoBudget } from './videoBudget'
+import type { RadioConfig, Row, VideoPacket } from './types'
 
 class ReplyTimeout extends Error {}
 
@@ -13,6 +16,7 @@ export interface RadioHost {
   wanted(): RadioConfig
   paused(): boolean
   onRow(row: Row, sweepUs: number | null): void
+  onVideo(packet: VideoPacket): void
   onTuning(): void
   onLive(revision: number): void
   onFault(message: string): void
@@ -27,7 +31,9 @@ export class Radio {
   private failure: Error | null = null
   private closed = false
   private ready = false
-  private streaming = false
+  /** The reply line that ends the running stream, or null when nothing is streaming. */
+  private streaming: string | null = null
+  private uart = false
   private accepting = false
   private sweepSupported = false
   private config: RadioConfig | null = null
@@ -44,6 +50,7 @@ export class Radio {
     this.parser = new PacketParser({
       onSpectrum: (packet) => this.onSpectrum(packet),
       onSweep: (packet) => this.onSweep(packet),
+      onVideo: (packet) => this.onVideo(packet),
       onLine: (line) => this.lines.push(line),
       onCorrupt: () => (this.gap = true),
     })
@@ -65,7 +72,8 @@ export class Radio {
     while (!this.closed) {
       try {
         if (!this.ready) {
-          this.streaming = this.accepting = false
+          this.streaming = null
+          this.accepting = false
           this.parser.reset()
           this.lines.length = 0
           await this.handshake()
@@ -75,7 +83,7 @@ export class Radio {
         if (this.appliedRevision !== this.host.wanted().revision || !this.streaming) await this.apply()
         if (this.failure) throw this.failure
         await this.sleepUntilNudged(50)
-        const limit = this.config && isSweep(this.config.span) ? 10_000 : 2_000
+        const limit = this.config && !this.config.video && isSweep(this.config.span) ? 10_000 : 2_000
         if (this.streaming && performance.now() - this.lastPacketAt > limit) throw new Error('No data from the board.')
       } catch (error) {
         if (this.closed) return
@@ -119,7 +127,7 @@ export class Radio {
 
   private onSpectrum(packet: Uint8Array): void {
     const config = this.config
-    if (!this.accepting || !config || isSweep(config.span)) return
+    if (!this.accepting || !config || config.video || isSweep(config.span)) return
     this.lastPacketAt = performance.now()
     const decoded = decodeSpectrumPacket(packet, config.fft, config.span)
     if (!decoded) return
@@ -130,10 +138,18 @@ export class Radio {
 
   private onSweep(packet: Uint8Array): void {
     const config = this.config
-    if (!this.accepting || !config || !isSweep(config.span)) return
+    if (!this.accepting || !config || config.video || !isSweep(config.span)) return
     this.lastPacketAt = performance.now()
     const decoded = decodeSweepPacket(packet, config.center, config.span, config.fft)
     if (decoded) this.publish(config, decoded.data, decoded.sweepUs)
+  }
+
+  private onVideo(packet: VideoPacket): void {
+    const config = this.config
+    if (!this.accepting || !config?.video) return
+    this.lastPacketAt = performance.now()
+    if (this.host.paused() || config.revision !== this.host.wanted().revision) return
+    this.host.onVideo(packet)
   }
 
   private publish(config: RadioConfig, data: Uint8Array, sweepUs: number | null): void {
@@ -204,7 +220,8 @@ export class Radio {
     } catch {
       if (this.failure) throw this.failure
     }
-    if (transport.startsWith('TRANSPORT UART') && link.baud !== BAUD_TARGET) {
+    this.uart = transport.startsWith('TRANSPORT UART')
+    if (this.uart && link.baud !== BAUD_TARGET) {
       try {
         await this.command(`BAUD ${BAUD_TARGET}`, 'OK BAUD', 1500)
         await link.setBaud(BAUD_TARGET)
@@ -227,10 +244,11 @@ export class Radio {
   }
 
   private async stopStream(): Promise<void> {
-    if (!this.streaming) return
-    this.streaming = false
+    const end = this.streaming
+    if (!end) return
+    this.streaming = null
     await this.send('')
-    await this.waitLine('SPECEND', 3500)
+    await this.waitLine(end, 3500)
   }
 
   private async apply(): Promise<void> {
@@ -241,8 +259,18 @@ export class Radio {
     this.lastSeq = null
     this.gap = true
     this.config = config
-    const { center, span, fft, gain } = config
-    if (isSweep(span)) {
+    const { center, span, fft, gain, video } = config
+    let end = 'SPECEND'
+    if (video) {
+      // The board tunes whole MHz here; the demodulator wants the carrier beside the centre, and a fixed gain.
+      const khz = Math.round(tuneFrequency(center + video.offset) / 1e6) * 1000
+      const tune = `P4CONFIGK ${khz} ${gain < 0 ? VIDEO_AUTO_GAIN : gain} ${VIDEO_FILTER_MHZ}`
+      await this.command(tune, tune + ' ', 3000)
+      this.accepting = true
+      const budget = Math.floor(videoBudget(this.uart, this.link.baud) / 1000)
+      await this.command(`VFM 2 0 ${video.width} 0 0 1 ${budget}`, 'OK VFM ', 6000)
+      end = 'END VFM'
+    } else if (isSweep(span)) {
       if (!this.sweepSupported) throw new Error('This firmware does not support sweeps.')
       const text = `P4SWEEP ${center / 1000} ${span / 1000} ${gain} ${fft}`
       this.accepting = true
@@ -257,7 +285,7 @@ export class Radio {
       this.accepting = true
       await this.command(`${code ? 'NSPEC' : 'SPEC'} 0 1 1 1 ${code} ${fft} 1`, `SPEC ${fft} ${rate} ${fft} ${mhz}`, 3500)
     }
-    this.streaming = true
+    this.streaming = end
     this.lastPacketAt = performance.now()
     this.appliedRevision = config.revision
     this.host.onLive(config.revision)
