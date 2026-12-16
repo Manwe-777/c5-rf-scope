@@ -20,3 +20,17 @@ With the board on its UART USB-C port:
 ```sh
 idf.py -p /dev/ttyUSB0 flash
 ```
+
+## Changes from upstream
+
+`CAPS` lists `VFMPACK`. The `sel` argument of `VFM` takes three more bits:
+
+| Bit | Meaning |
+| --- | --- |
+| 4 | The byte budget is spent per field: a field is sent whole or not at all |
+| 8 | First field only |
+| 16 | Packed records, sent only with vertical lock |
+
+Packed records travel in `VFP seq t_us nlines record_bytes gap crc tip_khz blank_khz st px` frames. A record is a `u16` (bits 0-9 line number, bit 10 sync edge measured) followed by `px` points of four bits, low half of each byte first. A point is `(level + dither - 56) / 11` clamped to 0-15, where `level` is the 8-bit level of the unpacked records and `dither` is 0 or 5 on a checkerboard that flips every frame.
+
+The `CSPEC` table `cs_k8` is in LP RAM.

@@ -37,7 +37,14 @@
 /* radix-8 first stage per k: window at k + p*n/8 and W_n^{mk} (m = 1..7) as Q30
  * for mulh (the windowed samples run at 4x scale through this stage) */
 typedef struct { int16_t w[8]; int32_t cs[14]; } cs_k8_t;
+/* c5-rf-scope: the main SRAM bank below the RF dump is full with this toolchain; this table (rebuilt by every
+ * CSPEC run, a mode the app does not use) lives in LP SRAM instead, which makes CSPEC slower. */
+#ifdef ESP_PLATFORM
+#include "esp_attr.h"
+static RTC_NOINIT_ATTR cs_k8_t cs_k8[32];
+#else
 static cs_k8_t cs_k8[32];
+#endif
 static int16_t cs_tab[CS_W4K * 4 + 6 * 8];       /* radix-4 first stage (n = 16) or middle-stage twiddles */
 static uint16_t cs_hpos[CS_NMAX];                /* host bin -> FFT output position */
 static unsigned cs_n;

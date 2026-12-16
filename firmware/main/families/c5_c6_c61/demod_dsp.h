@@ -52,14 +52,20 @@ static unsigned dm_popc(uint32_t x) { unsigned c = 0; while (x) { x &= x - 1; c+
 #define VF_F_FULL 64u             /* pixels span sync edge .. next sync edge */
 #define VF_SEL_NOVBI 1u
 #define VF_SEL_FULL 2u
+/* c5-rf-scope additions, PARLIO source only (vf_t.ext): */
+#define VF_SEL_FIELDS 4u          /* budget per field: a field is sent whole or not at all */
+#define VF_SEL_FIELD1 8u          /* first field only */
+#define VF_SEL_PACKED 16u         /* packed records: u16 (line | 0x400 sync measured), then 4-bit pixels, low nibble first */
+#define VF_PACK_BLACK 56          /* packed pixel q = (level + dither - 56) / 11, dither 5 on a checkerboard */
 #define VF_BPU 5                  /* bins per microsecond (0.2 us bins) */
 
 typedef struct { int32_t e8; int32_t len; } vf_run_t;  /* leading edge (Q8 bins, block-local); length in bins (< 0: open at block end) */
 typedef struct {
     /* configuration */
     unsigned fin, D, px, std_force, pol_force, sel, rate_Bps;   /* pol_force: 0 auto, else device-domain +1/-1 as 1/2 */
+    unsigned ext;                                   /* 1: the caller handles the VF_SEL additions and s->rec */
     /* derived by vf_init */
-    unsigned B, nd, shl;
+    unsigned B, nd, shl, rec;                       /* rec = bytes per line record */
     /* caller-provided buffers */
     const uint8_t *tab; int16_t *bins; vf_run_t *runs; unsigned maxruns;
     /* state */
@@ -69,7 +75,7 @@ typedef struct {
     int64_t blk0, pred, last_meas, line_ctr, last_meas_line;
     unsigned lineno, since_vs, miss_run, vs_bad, vs_off, acq_wait; int prev_seen, prev_broad;
     uint8_t fieldcnt; int have_blk; unsigned prev_n;
-    int32_t bucket;
+    int32_t bucket; int field_on;
     /* PARLIO source (vf_block_p8): 1 = bytes from parlio_cap.h; carried phase point, absolute byte count of the
      * next block, prediction floor after a relock (no line twice), phase re-init flag */
     unsigned src, pphase, pinit; int64_t sabs, done16;
@@ -96,6 +102,8 @@ static int vf_init(vf_t *s) {
     s->nd = s->B / s->D;
     s->shl = s->B == 4 ? 0 : 1;
     if (s->px < 16 || s->px > 256) return 0;
+    if (!s->ext) s->sel &= VF_SEL_NOVBI | VF_SEL_FULL;
+    s->rec = (s->sel & VF_SEL_PACKED) ? 2 + (s->px + 1) / 2 : VF_REC + s->px; s->field_on = 1;
     s->locked = s->vlocked = 0; s->have_blk = 0; s->bucket = 4096; s->fieldcnt = 0; s->lineno = 0;
     return 1;
 }
@@ -538,6 +546,13 @@ out:
  * Appends line records (VF_REC + px bytes each) to out; returns the number
  * of lines written. */
 static unsigned DM_ATTR vf_lines(vf_t *s, unsigned nb, int64_t t0_16, uint8_t *out, unsigned max_lines, int64_t defer, uint32_t c1);
+/* packed pixel: 16 levels from just under black to just over white; the dither bit doubles them over two pixels */
+static inline unsigned vf_q4(unsigned level, unsigned dither) {
+    int t = (int)level + (dither ? 5 : 0) - VF_PACK_BLACK;
+    if (t < 0) return 0;
+    t = (t * 93) >> 10;
+    return t > 15 ? 15u : (unsigned)t;
+}
 static unsigned DM_ATTR vf_block(vf_t *s, const uint32_t *w, unsigned n, uint32_t gap_in, int64_t t0_us, uint8_t *out, unsigned max_lines) {
     const unsigned nb = n / s->B;
     uint32_t c0 = DM_CYC();
@@ -628,20 +643,36 @@ static unsigned DM_ATTR vf_lines(vf_t *s, unsigned nb, int64_t t0_16, uint8_t *o
         }
         if (s->sel & VF_SEL_FULL) flags |= VF_F_FULL;
         s->lines++;
+        const int fields = (s->sel & VF_SEL_FIELDS) && s->vlocked;
+        /* field pacing: the budget may go into debt for one field; the next field starts only once it is repaid */
+        if (fields && (s->lineno == 1 || s->lineno == (s->std == 1 ? 313u : 264u))) s->field_on = s->bucket >= 0;
         int64_t a0 = e + act0;
         if (a0 < 0 || a0 + actL > nb16) s->l_drop_cut++;
         else if ((s->sel & VF_SEL_NOVBI) && (flags & VF_F_VBI)) s->l_vbi++;
-        else if (s->rate_Bps && s->bucket < (int32_t)(VF_REC + s->px)) s->l_drop_rate++;
+        else if ((s->sel & VF_SEL_FIELD1) && (flags & VF_F_FIELD2)) s->l_vbi++;
+        else if ((s->sel & VF_SEL_PACKED) && !s->vlocked) s->l_drop_cut++;
+        else if (s->rate_Bps && (fields ? !s->field_on : s->bucket < (int32_t)s->rec)) s->l_drop_rate++;
         else if (nl < max_lines) {
             uint32_t q0 = DM_CYC();
-            if (s->rate_Bps) s->bucket -= (int32_t)(VF_REC + s->px);
-            uint8_t *o = out + nl * (VF_REC + s->px);
+            if (s->rate_Bps) s->bucket -= (int32_t)s->rec;
+            uint8_t *o = out + nl * s->rec;
+            if (s->sel & VF_SEL_PACKED) {
+                uint8_t lv[256]; const unsigned hd = s->lineno | (found ? 0x400u : 0), px = s->px;
+                vf_slice(s, nb, a0, actL, lv);
+                o[0] = (uint8_t)hd; o[1] = (uint8_t)(hd >> 8);
+                /* the dither pattern flips every frame, so averaging two frames gives the levels in between */
+                for (unsigned p = 0, d = (s->lineno + (s->fieldcnt >> 1)) & 1; p < px; p += 2) {
+                    const unsigned q0 = vf_q4(lv[p], d), q1 = p + 1 < px ? vf_q4(lv[p + 1], d ^ 1) : 0;
+                    o[2 + p / 2] = (uint8_t)(q0 | q1 << 4);
+                }
+            } else {
             /* bins are 0.2 us: 1/16 us = 3.2 bins/65536 per Q16 unit -> multiply by round(3.2 * 2^16) / 2^32 */
             uint32_t t16 = (uint32_t)(t0_16 + ((e * 209715) >> 32));
             o[0] = (uint8_t)(s->vlocked ? s->lineno : 0); o[1] = (uint8_t)((s->vlocked ? s->lineno : 0) >> 8);
             o[2] = (uint8_t)flags; o[3] = s->fieldcnt;
             o[4] = (uint8_t)t16; o[5] = (uint8_t)(t16 >> 8); o[6] = (uint8_t)(t16 >> 16); o[7] = (uint8_t)(t16 >> 24);
             vf_slice(s, nb, a0, actL, o + VF_REC);
+            }
             nl++; s->l_out++;
             slice_cyc += DM_CYC() - q0;
         } else s->l_drop_rate++;

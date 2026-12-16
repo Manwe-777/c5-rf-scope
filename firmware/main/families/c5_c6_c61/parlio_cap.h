@@ -590,7 +590,7 @@ static unsigned vc_next_every(unsigned n, int dir) {
 #define VC_EVERY_MIN 2u
 #define VC_EVERY_MAX 64u
 static bool vfm_run_p8(vf_t *s) {
-    s->fin = 20000000; s->src = 1;
+    s->fin = 20000000; s->src = 1; s->ext = 1;
     if (!vf_init(s)) { reply("ERR vfm_args\n"); return false; }
     dm_release();
     vc_t *vc = vc_cfg.nseg ? &vc_cfg : NULL; const bool cauto = vc && !vc->every;
@@ -598,7 +598,7 @@ static bool vfm_run_p8(vf_t *s) {
         if (cauto) vc->every = 16;                      /* automatic: start moderate, the governor adapts within ~0.1 s */
         if (!vc_init(vc)) { reply("ERR vfm_args\n"); return false; }
     }
-    const unsigned rec = VF_REC + s->px, maxl = PFR * 6, crec = vc ? VC_REC + 2 * vc->nseg : 0;
+    const unsigned rec = s->rec, maxl = PFR * 6, crec = vc ? VC_REC + 2 * vc->nseg : 0;
     uint8_t *tab = dm_fast_alloc(256), *out = dm_fast_alloc(maxl * rec), *cout = vc ? dm_fast_alloc(maxl * crec) : NULL;
     int16_t *bins = dm_fast_alloc((VFP_KEEP + PE_BLK / 8 + 4) * sizeof(int16_t));
     vf_run_t *runs = heap_caps_malloc(384 * sizeof(vf_run_t), MALLOC_CAP_8BIT);
@@ -640,8 +640,12 @@ static bool vfm_run_p8(vf_t *s) {
             if (fnl || ++idle >= 12) {        /* idle frames (nlines 0) keep the host informed while unlocked */
                 unsigned bytes = fnl * rec;
                 uint32_t crc = esp_rom_crc32_le(0, out, bytes);
-                int hl = snprintf(h, sizeof(h), "VFL %" PRIu32 " %" PRId64 " %u %u %" PRIu32 " %08" PRIx32 " %" PRId32 " %" PRId32 " %u\n", seq, ft_us, fnl, s->px,
-                                  pend_gap, crc, vf_khz(s, s->tip16), vf_khz(s, s->blank16), vf_state(s));
+                /* packed records travel as "VFP seq t_us nlines rec_bytes gap crc tip_khz blank_khz st px" */
+                int hl = (s->sel & VF_SEL_PACKED)
+                    ? snprintf(h, sizeof(h), "VFP %" PRIu32 " %" PRId64 " %u %u %" PRIu32 " %08" PRIx32 " %" PRId32 " %" PRId32 " %u %u\n", seq, ft_us, fnl, rec,
+                               pend_gap, crc, vf_khz(s, s->tip16), vf_khz(s, s->blank16), vf_state(s), s->px)
+                    : snprintf(h, sizeof(h), "VFL %" PRIu32 " %" PRId64 " %u %u %" PRIu32 " %08" PRIx32 " %" PRId32 " %" PRId32 " %u\n", seq, ft_us, fnl, s->px,
+                               pend_gap, crc, vf_khz(s, s->tip16), vf_khz(s, s->blank16), vf_state(s));
                 if (!ring_frame(h, hl, out, bytes)) overruns++;
                 seq++; pend_gap = 0; idle = 0;
             }

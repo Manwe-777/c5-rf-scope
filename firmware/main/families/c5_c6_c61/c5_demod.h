@@ -203,7 +203,7 @@ static bool gf_parse(const char *args, unsigned div, gf_t *g) {
 static bool vf_parse(const char *args, vf_t *s) {
     unsigned D = 0, px = 128, st = 0, pol = 0, sel = 1, kb = 850, cs = 0, ce = 0, cst = 2; char x;
     int m = sscanf(args, "%u %u %u %u %u %u %u %u %u %c", &D, &px, &st, &pol, &sel, &kb, &cs, &ce, &cst, &x);
-    if (m > 9 || st > 2 || pol > 2 || sel > 3) return false;
+    if (m > 9 || st > 2 || pol > 2 || sel > 31) return false;
     if (cs && (cs < 4 || cs > 64 || ce > 625 || (cst != 1 && cst != 2 && cst != 4))) return false;
     memset(s, 0, sizeof(*s));
     s->D = D; s->px = px; s->std_force = st; s->pol_force = pol == 1 ? 2 : pol == 2 ? 1 : 0; s->sel = sel; s->rate_Bps = kb * 1000;
