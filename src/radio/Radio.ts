@@ -6,6 +6,7 @@ import { tuneFrequency } from '../lib/tuneFrequency'
 import { BAUD_DEFAULT, BAUD_TARGET, type Link } from './Link'
 import { PacketParser } from './PacketParser'
 import { decodeSpectrumPacket, decodeSweepPacket } from './decodePackets'
+import { VideoCentring } from './VideoCentring'
 import { videoBudget } from './videoBudget'
 import type { RadioConfig, Row, VideoPacket } from './types'
 
@@ -34,6 +35,9 @@ export class Radio {
   /** The reply line that ends the running stream, or null when nothing is streaming. */
   private streaming: string | null = null
   private uart = false
+  private readonly centring = new VideoCentring()
+  private centredRevision = 0
+  private recentre = false
   private accepting = false
   private sweepSupported = false
   private config: RadioConfig | null = null
@@ -80,7 +84,7 @@ export class Radio {
           this.ready = true
           this.appliedRevision = 0
         }
-        if (this.appliedRevision !== this.host.wanted().revision || !this.streaming) await this.apply()
+        if (this.appliedRevision !== this.host.wanted().revision || !this.streaming || this.recentre) await this.apply()
         if (this.failure) throw this.failure
         await this.sleepUntilNudged(50)
         const limit = this.config && !this.config.video && isSweep(this.config.span) ? 10_000 : 2_000
@@ -148,6 +152,10 @@ export class Radio {
     const config = this.config
     if (!this.accepting || !config?.video) return
     this.lastPacketAt = performance.now()
+    if (config.video.offset === 'auto' && !this.recentre && this.centring.observe(packet)) {
+      this.recentre = true
+      this.wake?.()
+    }
     if (this.host.paused() || config.revision !== this.host.wanted().revision) return
     this.host.onVideo(packet)
   }
@@ -263,7 +271,12 @@ export class Radio {
     let end = 'SPECEND'
     if (video) {
       // The board tunes whole MHz here; the demodulator wants the carrier beside the centre, and a fixed gain.
-      const khz = Math.round(tuneFrequency(center + video.offset) / 1e6) * 1000
+      if (this.centredRevision !== config.revision) this.centring.reset()
+      this.centredRevision = config.revision
+      this.centring.retuned()
+      this.recentre = false
+      const offset = video.offset === 'auto' ? this.centring.shift : video.offset
+      const khz = Math.round(tuneFrequency(center + offset) / 1e6) * 1000
       const tune = `P4CONFIGK ${khz} ${gain < 0 ? VIDEO_AUTO_GAIN : gain} ${VIDEO_FILTER_MHZ}`
       await this.command(tune, tune + ' ', 3000)
       this.accepting = true

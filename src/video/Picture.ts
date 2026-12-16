@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { VIDEO_FIELD_STALE_MS } from '../lib/constants'
+import { VIDEO_FIELD_STALE_MS, VIDEO_SMOOTH_KEEP } from '../lib/constants'
 import { greyOfLevel } from '../lib/greyOfLevel'
 import { rowOfLine } from '../lib/rowOfLine'
 import { VIDEO_RECORD_HEADER } from '../radio/parseVideoHeader'
@@ -16,6 +16,8 @@ export class Picture {
   ntsc = false
   /** RGBA, `width` by `rows`. */
   pixels = new Uint8ClampedArray(0)
+  /** Blend each new line with what its row showed before. */
+  smooth = false
   /** Lines placed so far. */
   lines = 0
   private seenAt = new Float64Array(0)
@@ -43,12 +45,13 @@ export class Picture {
       const row = rowOfLine(payload[at] | (payload[at + 1] << 8), this.ntsc)
       if (row < 0) continue
       const levels = payload.subarray(at + VIDEO_RECORD_HEADER, at + record)
-      this.paint(row, levels)
+      // A row that went stale shows the new line as it is: there is nothing current to blend with.
+      this.paint(row, levels, this.smooth && now - this.seenAt[row] <= VIDEO_FIELD_STALE_MS ? VIDEO_SMOOTH_KEEP : 0)
       this.seenAt[row] = now
       this.lines++
       // A camera that sends one field only (or a field lost to the link) would leave every other row black.
       const pair = row ^ 1
-      if (now - this.seenAt[pair] > VIDEO_FIELD_STALE_MS) this.paint(pair, levels)
+      if (now - this.seenAt[pair] > VIDEO_FIELD_STALE_MS) this.paint(pair, levels, 0)
     }
   }
 
@@ -62,10 +65,10 @@ export class Picture {
     this.seenAt = new Float64Array(this.rows).fill(-Infinity)
   }
 
-  private paint(row: number, levels: Uint8Array): void {
+  private paint(row: number, levels: Uint8Array, keep: number): void {
     let o = row * this.width * 4
     for (let x = 0; x < levels.length; x++, o += 4) {
-      const grey = GREY[levels[x]]
+      const grey = GREY[levels[x]] * (1 - keep) + this.pixels[o] * keep
       this.pixels[o] = this.pixels[o + 1] = this.pixels[o + 2] = grey
     }
   }

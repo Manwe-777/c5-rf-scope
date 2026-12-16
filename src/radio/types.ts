@@ -26,8 +26,8 @@ export type ConnectionState = 'disconnected' | 'connecting' | 'tuning' | 'live' 
 export interface VideoConfig {
   /** Luminance samples per line. */
   width: number
-  /** Where the receiver tunes relative to the video carrier, in Hz. */
-  offset: number
+  /** Where the receiver tunes relative to the channel frequency, in Hz; 'auto' centres on the measured signal. */
+  offset: number | 'auto'
 }
 
 /** One checked VFL (luminance) or VFC (colour) frame of line records from the board's FM video demodulator. */

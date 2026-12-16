@@ -65,6 +65,7 @@ describe('applyPatch', () => {
   it('a change of video detail or offset restarts the stream', () => {
     const video = start({ video: true })
     expect(applyPatch(video, { videoWidth: 128 }).revision).toBe(2)
-    expect(applyPatch(video, { videoOffset: 2_000_000 }).revision).toBe(2)
+    expect(applyPatch(video, { videoShift: 2_000_000 }).revision).toBe(2)
+    expect(applyPatch(video, { videoSmooth: false }).revision).toBe(1)
   })
 })

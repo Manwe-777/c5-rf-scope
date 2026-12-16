@@ -9,12 +9,15 @@ import { SerialLink } from './SerialLink'
 const host: RadioHost = {
   wanted: () => {
     const { settings, revision } = useRadioStore.getState()
-    const video = settings.video ? { width: settings.videoWidth, offset: settings.videoOffset } : null
+    const video = settings.video ? { width: settings.videoWidth, offset: settings.videoShift } : null
     return { center: settings.center, span: settings.span, gain: settings.gain, fft: settings.fft, video, revision }
   },
   paused: () => useRadioStore.getState().settings.paused,
   onRow: (row, sweepUs) => useRadioStore.getState().handleRow(row, sweepUs),
-  onVideo: (packet) => videoBus.publish(packet, performance.now()),
+  onVideo: (packet) => {
+    videoBus.picture.smooth = useRadioStore.getState().settings.videoSmooth
+    videoBus.publish(packet, performance.now())
+  },
   onTuning: () => useRadioStore.getState().setConnection('tuning'),
   onLive: (revision) => useRadioStore.getState().setLive(revision),
   onFault: (message) => useRadioStore.getState().setConnection('error', message),

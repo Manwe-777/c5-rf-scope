@@ -11,7 +11,14 @@ export const FFT_SIZES = [256, 512, 1024, 2048] as const
 export const HISTORY_SECONDS = [5, 10, 20, 40] as const
 export const SWEEP_BINS = 2048
 export const VIDEO_WIDTHS = [48, 64, 96, 128] as const
-export const VIDEO_OFFSETS_HZ = [-4_000_000, -3_000_000, -2_000_000, -1_000_000, 1_000_000, 2_000_000, 3_000_000, 4_000_000] as const
+export const VIDEO_OFFSETS_HZ = [-4_000_000, -3_000_000, -2_000_000, -1_000_000, 0, 1_000_000, 2_000_000, 3_000_000, 4_000_000] as const
+/** Automatic centring: locked frames per measurement, the error it leaves alone, and its limits per channel. */
+export const VIDEO_CENTRE_FRAMES = 40
+export const VIDEO_CENTRE_TOLERANCE_KHZ = 600
+export const VIDEO_CENTRE_MAX_HZ = 5_000_000
+export const VIDEO_CENTRE_MAX_MOVES = 4
+/** Share of the previous picture kept in each new line when smoothing is on. */
+export const VIDEO_SMOOTH_KEEP = 0.5
 /** The demodulator needs a fixed gain; this percentage stands in for Auto. */
 export const VIDEO_AUTO_GAIN = 70
 export const VIDEO_FILTER_MHZ = 20

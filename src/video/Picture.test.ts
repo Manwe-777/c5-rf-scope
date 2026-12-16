@@ -78,4 +78,15 @@ describe('Picture', () => {
     expect(picture.width).toBe(8)
     expect(greyAt(picture, 0)).toBe(0)
   })
+
+  it('with smoothing, a new line is blended with the row it replaces, unless that row is stale', () => {
+    const picture = new Picture()
+    picture.smooth = true
+    picture.add(packet(4, [{ line: 23, level: 64 }]), 1000)
+    picture.add(packet(4, [{ line: 23, level: 213 }]), 1040)
+    expect(greyAt(picture, 0)).toBeGreaterThan(100)
+    expect(greyAt(picture, 0)).toBeLessThan(155)
+    picture.add(packet(4, [{ line: 23, level: 64 }]), 5000)
+    expect(greyAt(picture, 0)).toBe(0)
+  })
 })

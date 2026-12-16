@@ -18,8 +18,10 @@ export interface Settings {
   video: boolean
   /** Luminance samples per video line. */
   videoWidth: number
-  /** Where the receiver tunes relative to the video carrier, in Hz. */
-  videoOffset: number
+  /** Where the receiver tunes relative to the channel frequency, in Hz; 'auto' centres on the measured signal. */
+  videoShift: number | 'auto'
+  /** Blend each new line with the one before it on the same row, which hides noise. */
+  videoSmooth: boolean
   /** Bumped by "reset hold" so the plots know to start a fresh peak trace. */
   holdRevision: number
 }
@@ -45,6 +47,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hold: false,
   video: false,
   videoWidth: 64,
-  videoOffset: -2_000_000,
+  videoShift: 'auto',
+  videoSmooth: true,
   holdRevision: 0,
 }

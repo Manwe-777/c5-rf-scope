@@ -11,7 +11,8 @@ import { ChannelGrid } from './ChannelGrid'
 export function VideoControl() {
   const video = useRadioStore((s) => s.settings.video)
   const width = useRadioStore((s) => s.settings.videoWidth)
-  const offset = useRadioStore((s) => s.settings.videoOffset)
+  const offset = useRadioStore((s) => s.settings.videoShift)
+  const smooth = useRadioStore((s) => s.settings.videoSmooth)
   const patch = useRadioStore((s) => s.patch)
   return (
     <Section title="Analog video">
@@ -35,16 +36,20 @@ export function VideoControl() {
               ))}
             </Select>
           </Field>
-          <Field label="Receiver offset from the carrier">
-            <Select value={offset} onChange={(e) => patch({ videoOffset: Number(e.target.value) })}>
+          <Field label="Receiver offset from the channel">
+            <Select value={offset} onChange={(e) => patch({ videoShift: e.target.value === 'auto' ? 'auto' : Number(e.target.value) })}>
+              <option value="auto">Auto</option>
               {VIDEO_OFFSETS_HZ.map((hz) => (
                 <option key={hz} value={hz}>
-                  {hz > 0 ? '+' : '−'}
+                  {hz > 0 ? '+' : hz < 0 ? '−' : ''}
                   {Math.abs(hz) / 1e6} MHz
                 </option>
               ))}
             </Select>
           </Field>
+          <Button active={smooth} onClick={() => patch({ videoSmooth: !smooth })}>
+            {smooth ? 'Smoothing on' : 'Smoothing off'}
+          </Button>
         </>
       )}
     </Section>
