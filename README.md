@@ -8,7 +8,7 @@ The video receive path of that firmware follows ideas of [C5VRX](https://github.
 
 ## Use
 
-Open the page in desktop Chrome or Edge, press **Connect over USB** and choose the board's port. It reconnects to an approved port on later visits. Install it from the address bar to keep it as an offline app.
+Open [manwe-777.github.io/c5-rf-scope](https://manwe-777.github.io/c5-rf-scope/) in desktop Chrome or Edge, press **Connect over USB** and choose the board's port. It reconnects to an approved port on later visits. Install it from the address bar to keep it as an offline app.
 
 - Fixed views of 1 to 40 MHz, tuned to any frequency in 2130–2730 or 4790–5990 MHz.
 - 2.4 GHz and 5 GHz sweeps (80 to 1200 MHz wide).
