@@ -39,5 +39,5 @@ export function demoVideoPacket(width: number, now: number): VideoPacket {
     payload[at + 2] = 1 | 8 | (line > 312 ? 2 : 0)
     for (let x = 0; x < width; x++) payload[at + VIDEO_RECORD_HEADER + x] = level(row, (x + 0.5) / width, now / 1000) + (Math.random() - 0.5) * 6
   }
-  return { kind: 'luma', seq: 0, count, width, state: 3, tipKhz: -3000, blankKhz: -1200, payload: payload.subarray(0, count * record) }
+  return { kind: 'luma', seq: 0, count, width, record, state: 3, tipKhz: -3000, blankKhz: -1200, payload: payload.subarray(0, count * record) }
 }

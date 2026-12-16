@@ -30,7 +30,7 @@ Colours and the font are set in one place, `src/index.css`. The code is split on
 
 ## Flash the board
 
-Take `firmware/rf-scope-p4-c5-firmware.zip` from the upstream repo, check it against its `SHA256SUMS.txt`, extract it into an empty folder, and with the board on its UART USB-C port run:
+The firmware in [`firmware/`](firmware/README.md) adds a sharper video mode (whole fields, up to 256 points per line); build and flash it from there. The app also works with the upstream firmware: take `firmware/rf-scope-p4-c5-firmware.zip` from the upstream repo, check it against its `SHA256SUMS.txt`, extract it into an empty folder, and with the board on its UART USB-C port run:
 
 ```sh
 python3 -m venv venv && ./venv/bin/pip install "esptool>=5,<6"

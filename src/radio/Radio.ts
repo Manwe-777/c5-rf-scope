@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { VIDEO_AUTO_GAIN, VIDEO_FILTER_MHZ } from '../lib/constants'
+import { VIDEO_AUTO_GAIN, VIDEO_FILTER_MHZ, VIDEO_SELECT, VIDEO_SELECT_PACKED } from '../lib/constants'
 import { FIXED_SPANS } from '../lib/fixedSpans'
 import { isSweep } from '../lib/isSweep'
 import { tuneFrequency } from '../lib/tuneFrequency'
@@ -35,6 +35,8 @@ export class Radio {
   /** The reply line that ends the running stream, or null when nothing is streaming. */
   private streaming: string | null = null
   private uart = false
+  /** The firmware is this project's build, which can send whole fields in packed records. */
+  private packed = false
   private readonly centring = new VideoCentring()
   private centredRevision = 0
   private recentre = false
@@ -240,6 +242,7 @@ export class Radio {
         if (!(await this.trySync(6))) throw new Error('The board stopped answering while changing the serial speed. Unplug it and retry.')
       }
     }
+    this.packed = (await this.command('CAPS', 'CAPS ', 2500)).split(' ').includes('VFMPACK')
     const info = await this.command('INFO', 'C5SDR 6 ', 2500)
     if (!info.includes(' p4=1')) throw new Error('The firmware is not the RF Scope build (INFO lacks p4=1): ' + info)
     try {
@@ -281,7 +284,7 @@ export class Radio {
       await this.command(tune, tune + ' ', 3000)
       this.accepting = true
       const budget = Math.floor(videoBudget(this.uart, this.link.baud) / 1000)
-      await this.command(`VFM 2 0 ${video.width} 0 0 1 ${budget}${video.colour ? ' ' + video.colour : ''}`, 'OK VFM ', 6000)
+      await this.command(`VFM 2 0 ${video.width} 0 0 ${this.packed ? VIDEO_SELECT_PACKED : VIDEO_SELECT} ${budget}${video.colour ? ' ' + video.colour : ''}`, 'OK VFM ', 6000)
       end = 'END VFM'
     } else if (isSweep(span)) {
       if (!this.sweepSupported) throw new Error('This firmware does not support sweeps.')

@@ -28,7 +28,7 @@ export class VideoCentring {
 
   /** Takes a luminance frame; returns true when the receiver should be retuned to the new shift. */
   observe(packet: VideoPacket): boolean {
-    if (packet.kind !== 'luma' || !(packet.state & 1) || !packet.count || this.moves >= VIDEO_CENTRE_MAX_MOVES) return false
+    if (packet.kind === 'colour' || !(packet.state & 1) || !packet.count || this.moves >= VIDEO_CENTRE_MAX_MOVES) return false
     this.samples.push(videoCentreKhz(packet.tipKhz, packet.blankKhz))
     if (this.samples.length < VIDEO_CENTRE_FRAMES) return false
     const off = median(this.samples)

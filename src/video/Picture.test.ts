@@ -15,7 +15,7 @@ function packet(width: number, lines: { line: number; level: number; flags?: num
     payload[at + 2] = flags
     payload.fill(level, at + 8, at + 8 + width)
   })
-  return { kind: 'luma', seq: 0, count: lines.length, width, state: 3, tipKhz: 0, blankKhz: 0, payload }
+  return { kind: 'luma', seq: 0, count: lines.length, width, record: 8 + width, state: 3, tipKhz: 0, blankKhz: 0, payload }
 }
 
 function colour(segments: number, lines: { line: number; u: number; v: number; flags?: number }[]): VideoPacket {
@@ -31,7 +31,7 @@ function colour(segments: number, lines: { line: number; u: number; v: number; f
       payload[at + 11 + 2 * s] = v & 255
     }
   })
-  return { kind: 'colour', seq: 0, count: lines.length, width, state: 0, tipKhz: 0, blankKhz: 0, payload }
+  return { kind: 'colour', seq: 0, count: lines.length, width, record: 8 + width, state: 0, tipKhz: 0, blankKhz: 0, payload }
 }
 
 const rgbAt = (picture: Picture, row: number, x = 0) => [...picture.render().subarray((row * picture.width + x) * 4, (row * picture.width + x) * 4 + 3)]
@@ -144,5 +144,13 @@ describe('Picture', () => {
     for (let x = 0; x < 128; x++) dots.payload[8 + x] = x % 2 ? 160 : 116
     picture.add(dots, 0)
     expect(Math.abs(greyAt(picture, 154, 40) - greyAt(picture, 154, 41))).toBeLessThan(2)
+  })
+
+  it('reads packed lines: four bits a point, the line number in the record, the standard from the frame', () => {
+    const picture = new Picture()
+    const payload = Uint8Array.from([22, 0x04, 0xf0, 0x0f])
+    picture.add({ kind: 'packed', seq: 0, count: 1, width: 4, record: 4, state: 7, tipKhz: 0, blankKhz: 0, payload }, 0)
+    expect(picture.rows).toBe(480)
+    expect([0, 1, 2, 3].map((x) => greyAt(picture, 0, x))).toEqual([0, 255, 255, 0])
   })
 })

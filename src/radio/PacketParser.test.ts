@@ -127,4 +127,13 @@ describe('PacketParser', () => {
     parser.feed(concat(text(`VFC 9 1000 2 34 16 ${crc} 2\n`), payload))
     expect(seen.videos[0]).toMatchObject({ kind: 'colour', count: 2, width: 34 })
   })
+
+  it('reads packed frames, whose header gives the record size and the points per line', () => {
+    const { seen, parser } = collect()
+    const payload = new Uint8Array(3 * 66).fill(0x5a)
+    const crc = crc32(payload, 0, payload.length).toString(16).padStart(8, '0')
+    parser.feed(concat(text(`VFP 4 1000 3 66 0 ${crc} -2400 -900 7 128\n`), payload, text('END VFM\n')))
+    expect(seen.videos[0]).toMatchObject({ kind: 'packed', count: 3, width: 128, record: 66, state: 7, tipKhz: -2400 })
+    expect(seen.lines).toEqual(['END VFM'])
+  })
 })

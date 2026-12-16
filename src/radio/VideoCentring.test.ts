@@ -6,7 +6,7 @@ import type { VideoPacket } from './types'
 import { VideoCentring } from './VideoCentring'
 
 const frame = (tipKhz: number, blankKhz: number, state = 3, count = 12): VideoPacket => ({
-  kind: 'luma', seq: 0, count, width: 64, state, tipKhz, blankKhz, payload: new Uint8Array(0),
+  kind: 'luma', seq: 0, count, width: 64, record: 72, state, tipKhz, blankKhz, payload: new Uint8Array(0),
 })
 
 function feed(centring: VideoCentring, packet: VideoPacket, frames = VIDEO_CENTRE_FRAMES): boolean {

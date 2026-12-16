@@ -30,17 +30,24 @@ export interface VideoConfig {
   offset: number | 'auto'
   /** Colour values per line, 0 for a greyscale picture. */
   colour: number
+  /** Ask for whole first fields in packed records, which only this project's firmware sends. */
+  packed?: boolean
 }
 
-/** One checked VFL (luminance) or VFC (colour) frame of line records from the board's FM video demodulator. */
+/**
+ * One checked frame of line records from the board's FM video demodulator: VFL (luminance, a byte a point),
+ * VFP (luminance, packed four bits a point) or VFC (colour).
+ */
 export interface VideoPacket {
-  kind: 'luma' | 'colour'
+  kind: 'luma' | 'packed' | 'colour'
   seq: number
   /** Records in the payload. */
   count: number
-  /** Bytes per record after its 8-byte header. */
+  /** Points per line; for colour, the bytes of a record after its 8-byte header. */
   width: number
-  /** Luma only: bit 0 line lock, bit 1 vertical lock, bit 2 NTSC, bit 3 sync tip at the highest frequency. */
+  /** Bytes per record. */
+  record: number
+  /** Not for colour: bit 0 line lock, bit 1 vertical lock, bit 2 NTSC, bit 3 sync tip at the highest frequency. */
   state: number
   tipKhz: number
   blankKhz: number

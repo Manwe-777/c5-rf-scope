@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { clamp } from '../lib/clamp'
-import { VIDEO_COLOUR_STALE_MS, VIDEO_DOT_FILTER_ABOVE, VIDEO_FIELD_STALE_MS, VIDEO_NOMINAL_BURST, VIDEO_SMOOTH_KEEP } from '../lib/constants'
+import { VIDEO_COLOUR_STALE_MS, VIDEO_DOT_FILTER_ABOVE, VIDEO_DOT_FILTER_UP_TO, VIDEO_FIELD_STALE_MS, VIDEO_NOMINAL_BURST, VIDEO_SMOOTH_KEEP } from '../lib/constants'
 import { greyOfLevel } from '../lib/greyOfLevel'
 import { rowOfLine } from '../lib/rowOfLine'
 import { VIDEO_RECORD_HEADER } from '../radio/parseVideoHeader'
 import type { VideoPacket } from '../radio/types'
 import { paintColour } from './paintColour'
+import { unpackLevels } from './unpackLevels'
 import { spreadChroma } from './spreadChroma'
 
 const LUMA_VLOCK = 8
@@ -54,8 +55,8 @@ export class Picture {
 
   add(packet: VideoPacket, now: number): void {
     this.latest = now
-    if (packet.kind === 'luma') this.addLuma(packet, now)
-    else this.addColour(packet, now)
+    if (packet.kind === 'colour') this.addColour(packet, now)
+    else this.addLuma(packet, now)
   }
 
   /** RGBA, `width` by `rows`. Rows without fresh colour take it from the coloured rows around them. */
@@ -69,16 +70,18 @@ export class Picture {
 
   /** Lines without vertical lock have no known row and are left out. */
   private addLuma(packet: VideoPacket, now: number): void {
-    const { payload, width } = packet
-    const record = VIDEO_RECORD_HEADER + width
+    const { payload, width, record } = packet
+    const packed = packet.kind === 'packed'
     for (let i = 0; i < packet.count; i++) {
       const at = i * record
-      const flags = payload[at + 2]
+      const head = payload[at] | (payload[at + 1] << 8)
+      // Packed records are only sent with vertical lock; the standard is in the frame's state.
+      const flags = packed ? LUMA_VLOCK | (packet.state & 4 ? LUMA_NTSC : 0) : payload[at + 2]
       if (!(flags & LUMA_VLOCK)) continue
       this.fit(width, !!(flags & LUMA_NTSC))
-      const row = rowOfLine(payload[at] | (payload[at + 1] << 8), this.ntsc)
+      const row = rowOfLine(packed ? head & 0x3ff : head, this.ntsc)
       if (row < 0) continue
-      const levels = payload.subarray(at + VIDEO_RECORD_HEADER, at + record)
+      const levels = packed ? unpackLevels(payload, at + 2, width) : payload.subarray(at + VIDEO_RECORD_HEADER, at + record)
       // A row that went stale shows the new line as it is: there is nothing current to blend with.
       this.place(row, levels, this.smooth && now - this.seenAt[row] <= VIDEO_FIELD_STALE_MS ? VIDEO_SMOOTH_KEEP : 0)
       this.seenAt[row] = now
@@ -136,7 +139,7 @@ export class Picture {
   private place(row: number, levels: Uint8Array, keep: number): void {
     const o = row * this.width
     const last = levels.length - 1
-    const dots = levels.length > VIDEO_DOT_FILTER_ABOVE
+    const dots = levels.length > VIDEO_DOT_FILTER_ABOVE && levels.length <= VIDEO_DOT_FILTER_UP_TO
     for (let x = 0; x <= last; x++) {
       // The leaked colour carrier alternates from point to point; a 1-2-1 average across three points removes it.
       const grey = dots ? (GREY[levels[Math.max(x - 1, 0)]] + 2 * GREY[levels[x]] + GREY[levels[Math.min(x + 1, last)]]) / 4 : GREY[levels[x]]
