@@ -262,14 +262,15 @@ static void pe_stop(pe_t *e) {
 }
 
 /* ------------------------------------------------------------ commands */
+static unsigned vfm_store_lines, vfm_heap_free, vfm_heap_block;   /* heap before the run's own buffers */
 static unsigned vfm_ring_bytes, vfm_overruns;   /* PSTAT?: output ring size and frames it refused in the last run */
 static void pc_stat(void) {
     char h[320];
     if (!pe_have) { reply("PSTAT none\n"); return; }
     const pe_t *e = &pe_last; double sec = (e->t_end - e->t_start) * 1e-6, tot = (double)e->cons64;
     snprintf(h, sizeof(h), "PSTAT blocks %" PRIu32 " bytes %" PRIu64 " lost %" PRIu64 " overruns %" PRIu32 " late %" PRIu32 " duty %.4f maxlag %" PRIu32
-             " lsb %u peak %u sec %.2f rate %.0f cpb %.2f ring %u refused %u\n", e->blocks, e->cons64, e->lost, e->overruns, e->late, tot > 0 ? 1.0 - (double)e->lost / tot : 0.0, e->maxlag,
-             e->lsb, e->peak, sec, sec > 0 ? tot / sec : 0.0, e->blocks ? (double)e->work_cyc / ((double)e->blocks * PE_BLK) : 0.0, vfm_ring_bytes, vfm_overruns);
+             " lsb %u peak %u sec %.2f rate %.0f cpb %.2f ring %u refused %u store %u heap %u %u\n", e->blocks, e->cons64, e->lost, e->overruns, e->late, tot > 0 ? 1.0 - (double)e->lost / tot : 0.0, e->maxlag,
+             e->lsb, e->peak, sec, sec > 0 ? tot / sec : 0.0, e->blocks ? (double)e->work_cyc / ((double)e->blocks * PE_BLK) : 0.0, vfm_ring_bytes, vfm_overruns, vfm_store_lines, vfm_heap_free, vfm_heap_block);
     reply(h);
 }
 /* VFM on the gap-free PARLIO path.  "OK VFM" reports fin 20000000 (the bins have the 20 MS/s scale) and
@@ -299,14 +300,28 @@ static bool vfm_run_p8(vf_t *s) {
     uint8_t *tab = dm_fast_alloc(256), *out = dm_fast_alloc(maxl * rec), *cout = vc ? dm_fast_alloc(maxl * crec) : NULL;
     int16_t *bins = dm_fast_alloc((VFP_KEEP + PE_BLK / 8 + 4) * sizeof(int16_t));
     vf_run_t *runs = heap_caps_malloc(384 * sizeof(vf_run_t), MALLOC_CAP_8BIT);
-    /* room for a whole field of packed lines (37 kB) beside the frame headers and colour frames */
-    bool ring = tab && out && bins && runs && (!vc || cout) && (ring_open_sz(65536) || ring_open_sz(32768) || ring_open_sz(16384));
+    /* packed whole fields: a store for the lines of one field (PAL 288, NTSC 242), sliced between blocks */
+    const bool defer = (s->sel & (VF_SEL_PACKED | VF_SEL_FIELDS)) == (VF_SEL_PACKED | VF_SEL_FIELDS);
+    vfm_heap_free = (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT); vfm_heap_block = (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+    /* without the store the ring takes a whole field of packed lines (37 kB) beside the frame headers and colour frames */
+    bool ring = tab && out && bins && runs && (!vc || cout) && (defer ? ring_open_sz(16384) : ring_open_sz(65536) || ring_open_sz(32768) || ring_open_sz(16384));
+    /* the line store: first the part of SRAM bank 1 the capture ring leaves free (the spectrum workspace sits above
+     * it), then the heap */
+    uint8_t *dq[VF_DQ_CHUNKS] = {0}; unsigned dql = 0, dqb = 0;
+    if (ring && defer) {
+        extern uint8_t _c5_spectrum_start[];
+        const unsigned chunk = VF_DQ_PER * VF_DQ_STRIDE;
+        for (uint8_t *p = PC_BANK1 + PE_RING; dqb < VF_DQ_CHUNKS && p + chunk <= _c5_spectrum_start; p += chunk) dq[dqb++] = p;
+        dql = dqb * VF_DQ_PER;
+        for (unsigned i = dqb; i < VF_DQ_CHUNKS && (dq[i] = heap_caps_malloc(chunk, MALLOC_CAP_8BIT)); i++) dql += VF_DQ_PER;
+    }
     if (!ring) {
         free(tab); free(out); free(bins); free(runs); free(cout);
         char e[64]; snprintf(e, sizeof(e), "ERR vfm_memory %u\n", (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)); reply(e); return false;
     }
     memcpy(tab, vf_ptab, 256);
     s->tab = tab; s->bins = bins; s->runs = runs; s->maxruns = 384;
+    memcpy(s->dq, dq, sizeof(dq)); s->dq_cap = dql; vfm_store_lines = dql;
     if (vc) { vc->out = cout; vc->max = maxl; vc->n = 0; s->vc = vc; }
     uint32_t c_drop_seen = 0; unsigned quiet = 0; int32_t w_ema = 0;
     static pe_t e;
@@ -314,7 +329,7 @@ static bool vfm_run_p8(vf_t *s) {
     pc_level_robust = true;
     esp_err_t pe_err = pe_start(&e);
     pc_level_robust = false;
-    if (pe_err) { ring_close(); free(tab); free(out); free(bins); free(runs); reply("ERR vfm_parlio\n"); return false; }
+    if (pe_err) { ring_close(); free(tab); free(out); free(bins); free(runs); free(cout); for (unsigned i = dqb; i < VF_DQ_CHUNKS; i++) free(dq[i]); s->dq_cap = 0; reply("ERR vfm_parlio\n"); return false; }
     if (vc) {   /* colour: 4 more fields in the OK line (nseg, every or 0 = automatic, step, colour budget); own 1/8 of the USB budget */
         vc->rate = s->rate_Bps / 8;
         snprintf(h, sizeof(h), "OK VFM %u %u %u %u %u %u %u %u %u %u %u %" PRIu32 "\n", s->fin, s->D, s->px, s->std_force, s->pol_force, s->sel, s->rate_Bps, PE_BLK,
@@ -338,7 +353,12 @@ static bool vfm_run_p8(vf_t *s) {
         s->out_free = !used ? UINT32_MAX : spare > VFM_RING_RESERVE ? spare - VFM_RING_RESERVE : 0;
         fnl += vf_block_p8(s, x, PE_BLK, gap, t16, out + fnl * rec, maxl - fnl);
         pe_done(&e);
-        if (++fb >= PFR || fnl + 6 > maxl) {
+        fb++;
+        for (;;) {
+            /* deferred lines: slice while the receiver has no block waiting and the output has room for them */
+            while (s->dq_r < s->dq_n && fnl < maxl && (uint32_t)(pc_rx.prod - e.cons) < PE_BLK &&
+                   ring_used() + (fnl + 1) * rec + VFM_RING_RESERVE <= st_ring_size) fnl += vf_deferred(s, out + fnl * rec);
+            if (fb < PFR && fnl + 6 <= maxl) break;
             if (fnl || ++idle >= 12) {        /* idle frames (nlines 0) keep the host informed while unlocked */
                 unsigned bytes = fnl * rec;
                 uint32_t crc = esp_rom_crc32_le(0, out, bytes);
@@ -384,13 +404,14 @@ static bool vfm_run_p8(vf_t *s) {
     pe_stop(&e);
     ring_close();
     vfm_overruns = overruns;
+    memset(s->dq, 0, sizeof(s->dq)); s->dq_cap = s->dq_n = s->dq_r = 0;
     vf_last = *s; vf_have = true;
     if (vc) { vc_last = *vc; vc_last.out = NULL; vc_have = true; vf_last.vc = &vc_last; s->vc = NULL; }
     snprintf(h, sizeof(h), "END VFM %" PRIu32 " %" PRIu32 " %" PRIu64 " %" PRIu32 " %" PRIu32 " %" PRIu32 " %" PRIu32 " %s\n", seq, e.blocks, e.lost, overruns,
              s->lines, s->l_out, s->l_drop_rate, why);
     burst_serial_drain_stop();
     reply(h);
-    free(tab); free(bins); free(runs); free(out); free(cout);
+    free(tab); free(bins); free(runs); free(out); free(cout); for (unsigned i = dqb; i < VF_DQ_CHUNKS; i++) free(dq[i]);
     return true;
 }
 

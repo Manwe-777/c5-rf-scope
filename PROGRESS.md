@@ -13,11 +13,12 @@
 - The app uses the packed mode when the board offers it, and offers 192 and 256 points per line.
 - Clicking an analog channel in the band strip opens the video view on that channel.
 - Firmware reduced to what the app uses (commands listed in `firmware/README.md`): about 8500 lines of source down to 3100, image 951 kB down to 858 kB, 15 kB of main RAM free. The trimmed video demodulator gives byte-identical output to the version before on simulated PAL and NTSC signals; spectrum, narrow spectrum, both sweeps and the video modes checked on the board and in the app.
-- Over USB the picture is sharp enough to read the OSD at 256 points per line (seen live on R8). The board starts a field only when its output ring (64 kB) has room for all of it, so a field is never cut on the way out; not yet seen live.
+- Over USB the picture is sharp enough to read the OSD at 256 points per line (seen live on R8).
+- Packed whole fields no longer overload the board: the lines of a field are stored as they are received (294 lines, in the spare part of SRAM bank 1 and the heap) and turned into pixels between radio blocks. The app shows a packed field once it is complete. Checked on simulated signals (same lines, 3 % of points one step off); not yet seen live.
 
 ## Known issues
 
-- Seen live over USB before the ring change: a fixed black stripe about three lines high near the top of the picture (lines 48-50 of an NTSC field), inside the top OSD row. Earlier unpacked captures of the same transmitter have picture there. Cause not found; needs the transmitter on.
+- Measured live over USB before the line store: slicing a 256-point field in real time cost twice the CPU the board has, so the capture ring overran in fixed places (22 % of the samples lost, lines 49-56 of every field missing, torn bands below). The line store is meant to end this; confirm with `PSTAT?` after a run (`lost 0`).
 
 - Over the UART port at 1 Mbaud a 256-point picture refreshes about 3 times a second (a field is about 31 kB against 90 kB/s).
 - One colour line from the board is noisier than the colour it carries (10 steps against 7 measured), so colour is only usable averaged: it is coarse and lags.

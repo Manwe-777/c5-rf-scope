@@ -43,6 +43,8 @@
 #define VF_PACK_BLACK 56          /* packed pixel q = (level + dither - 56) / 11, dither 5 on a checkerboard */
 #define VF_BPU 5                  /* bins per microsecond (0.2 us bins) */
 
+#define VF_DQ_CHUNKS 6u
+#define VF_DQ_PER 49u                               /* 6 x 49 = 294 lines: a PAL field has 288, NTSC 242 */
 typedef struct { int32_t e8; int32_t len; } vf_run_t;  /* leading edge (Q8 bins, block-local); length in bins (< 0: open at block end) */
 typedef struct {
     /* configuration */
@@ -59,6 +61,9 @@ typedef struct {
     uint8_t fieldcnt; int have_blk; unsigned prev_n;
     int32_t bucket; int field_on;
     uint32_t out_free;                              /* bytes the output can take now; the caller may lower it before a block */
+    /* deferred lines (packed whole fields; NULL = sliced at once): the bins of each line of a field are kept here and
+     * turned into pixels by vf_deferred() when the caller has time, so a field costs no more than the receiver has */
+    uint8_t *dq[VF_DQ_CHUNKS]; unsigned dq_cap, dq_n, dq_r;   /* dq_cap = 0: off; chunks of VF_DQ_PER lines */
     /* vf_block_p8: carried phase point, absolute byte count of the
      * next block, prediction floor after a relock (no line twice), phase re-init flag */
     unsigned pphase, pinit; int64_t sabs, done16;
@@ -83,7 +88,7 @@ static int vf_init(vf_t *s) {
     if (s->D != 2) return 0;
     if (s->px < 16 || s->px > 256) return 0;
     s->rec = (s->sel & VF_SEL_PACKED) ? 2 + (s->px + 1) / 2 : VF_REC + s->px; s->field_on = 1;
-    s->out_free = UINT32_MAX;
+    s->out_free = UINT32_MAX; memset(s->dq, 0, sizeof(s->dq)); s->dq_cap = s->dq_n = s->dq_r = 0;
     s->locked = s->vlocked = 0; s->have_blk = 0; s->bucket = 4096; s->fieldcnt = 0; s->lineno = 0;
     return 1;
 }
@@ -223,19 +228,18 @@ static int vf_field2(int std, unsigned ln) { return std == 1 ? ln >= 313 : ln >=
  * exact box average of the instantaneous frequency (prefix sums of the bins,
  * linear inside a bin), mapped to bytes: 0 = sync tip, 64 = blanking,
  * 213 = white (64 + 64 * 0.7/0.3). */
-static void VFP_ATTR vf_slice(const vf_t *s, unsigned nb, int64_t a0l, int64_t L, uint8_t *o) {   /* IRAM on the device (hot with colour on) */
-    (void)nb; const int16_t *v = s->bins; const unsigned px = s->px;    /* v[nb] = 0 (padding, set by vf_block_p8) */
+static void VFP_ATTR vf_slice_v(const int16_t *v, unsigned px, int32_t blank16, int32_t tip16, int pol, int64_t a0l, int64_t L, uint8_t *o) {   /* IRAM on the device */
     const int32_t a0 = (int32_t)a0l, step = (int32_t)L / (int32_t)px;   /* Q16 bins, < 2^29: 32 bit is exact */
-    int32_t den = s->blank16 - s->tip16; if (den < 16) den = 16;
+    int32_t den = blank16 - tip16; if (den < 16) den = 16;
     int32_t wq8 = step >> 8; if (wq8 < 1) wq8 = 1;
     /* 32-bit pixel mapping: r = pol*dU - (blanking level over one pixel), clamped so that
      * byte = 64 + K*r (K in Q22) stays inside 0..255 without a second clamp.  No 64-bit
      * division (ROM __divdi3 is slow): a = wq8*den < 2^27, K = floor(2^32 / a) exactly. */
     const uint32_t a = (uint32_t)wq8 * (uint32_t)den;
-    const int32_t bq = s->blank16 * wq8 / 16;
+    const int32_t bq = blank16 * wq8 / 16;
     const int32_t K = (int32_t)(0xffffffffu / a + ((0u - a) % a == 0));
     const int32_t lo = -(int32_t)(a / 16), hi = (int32_t)(191 * (a / 1024) + (191 * (a % 1024)) / 1024);
-    const int32_t sm = s->pol > 0 ? 0 : -1;                             /* (d ^ sm) - sm = pol * d */
+    const int32_t sm = pol > 0 ? 0 : -1;                             /* (d ^ sm) - sm = pol * d */
     unsigned jb = (unsigned)(a0 >> 16); int32_t acc = 0;
     int32_t Up = ((a0 >> 8) & 255) * v[jb], x = a0;
     for (unsigned p = 0; p < px; p++) {
@@ -247,6 +251,10 @@ static void VFP_ATTR vf_slice(const vf_t *s, unsigned nb, int64_t a0l, int64_t L
         r = r < lo ? lo : r; r = r > hi ? hi : r;
         o[p] = (uint8_t)(64 + ((K * r + (1 << 21)) >> 22));
     }
+}
+/* v = s->bins, v[nb] = 0 (padding, set by vf_block_p8) */
+static inline void vf_slice(const vf_t *s, unsigned nb, int64_t a0l, int64_t L, uint8_t *o) {
+    (void)nb; vf_slice_v(s->bins, s->px, s->blank16, s->tip16, s->pol, a0l, L, o);
 }
 static int32_t vf_mean_z(const vf_t *s, int32_t b0, int32_t b1) {      /* Q4 mean of z over bins [b0, b1) */
     int32_t a = 0; for (int32_t b = b0; b < b1; b++) a += s->bins[b];
@@ -485,6 +493,42 @@ static inline unsigned vf_q4(unsigned level, unsigned dither) {
     t = (t * 93) >> 10;
     return t > 15 ? 15u : (unsigned)t;
 }
+/* packed record: line number and sync flag, then the points; the dither pattern is a checkerboard */
+static void vf_pack(uint8_t *o, unsigned hd, const uint8_t *lv, unsigned px, unsigned d) {
+    o[0] = (uint8_t)hd; o[1] = (uint8_t)(hd >> 8);
+    for (unsigned p = 0; p < px; p += 2) {
+        const unsigned q0 = vf_q4(lv[p], d), q1 = p + 1 < px ? vf_q4(lv[p + 1], d ^ 1) : 0;
+        o[2 + p / 2] = (uint8_t)(q0 | q1 << 4);
+    }
+}
+/* A deferred line: its bins as half steps from the blanking level in 8 bits (+-5 MHz, finer than a packed point) */
+#define VF_DQ_W 268u
+typedef struct { int32_t a0, L, blank16, tip16; uint16_t hd; uint8_t dither; int8_t pol; } vf_dq_t;
+#define VF_DQ_STRIDE ((unsigned)sizeof(vf_dq_t) + VF_DQ_W)
+static void DM_ATTR vf_defer(vf_t *s, int64_t a0, int32_t L, unsigned hd, unsigned d) {
+    vf_dq_t *r = (vf_dq_t *)(s->dq[s->dq_n / VF_DQ_PER] + (s->dq_n % VF_DQ_PER) * VF_DQ_STRIDE); int8_t *b = (int8_t *)(r + 1);
+    const int16_t *v = s->bins + (a0 >> 16); const int32_t b0 = s->blank16 >> 4;
+    r->a0 = (int32_t)(a0 & 0xffff); r->L = L; r->blank16 = s->blank16; r->tip16 = s->tip16;
+    r->hd = (uint16_t)hd; r->dither = (uint8_t)d; r->pol = (int8_t)s->pol;
+    unsigned n = (unsigned)((r->a0 + L) >> 16) + 1; if (n > VF_DQ_W) n = VF_DQ_W;
+    for (unsigned i = 0; i < n; i++) { int32_t t = (v[i] - b0) >> 1; b[i] = (int8_t)(t < -128 ? -128 : t > 127 ? 127 : t); }
+    memset(b + n, 0, VF_DQ_W - n);
+    s->dq_n++;
+}
+/* Slices the next deferred line into o (s->rec bytes); returns 1, or 0 when none is waiting. */
+static unsigned DM_ATTR vf_deferred(vf_t *s, uint8_t *o) {
+    if (s->dq_r >= s->dq_n) return 0;
+    uint32_t q0 = DM_CYC();
+    const vf_dq_t *r = (const vf_dq_t *)(s->dq[s->dq_r / VF_DQ_PER] + (s->dq_r % VF_DQ_PER) * VF_DQ_STRIDE); const int8_t *b = (const int8_t *)(r + 1);
+    int16_t v[VF_DQ_W + 1]; uint8_t lv[256]; const int32_t b0 = r->blank16 >> 4;
+    for (unsigned i = 0; i < VF_DQ_W; i++) v[i] = (int16_t)(b[i] * 2 + b0);
+    v[VF_DQ_W] = 0;
+    vf_slice_v(v, s->px, r->blank16, r->tip16, r->pol, r->a0, r->L, lv);
+    vf_pack(o, r->hd, lv, s->px, r->dither);
+    s->dq_r++;
+    s->cyc_slice += DM_CYC() - q0;
+    return 1;
+}
 /* Line logic on the bins of one window (nb bins, bin 0 at s->blk0, t0_16 = its time in 1/16 us).  Lines whose
  * edge search would need bins beyond nb16 - defer are left for the next window,
  * which starts with the tail of this one.  c1 = cycle stamp after the discriminator. */
@@ -561,26 +605,32 @@ static unsigned DM_ATTR vf_lines(vf_t *s, unsigned nb, int64_t t0_16, uint8_t *o
         /* field pacing: the budget may go into debt for one field; the next field starts only once it is repaid
          * and the output has room for all of it, so that no part of a field is lost on the way out */
         if (fields && (s->lineno == 1 || s->lineno == (s->std == 1 ? 313u : 264u)))
-            s->field_on = s->bucket >= 0 && s->out_free >= (s->std == 1 ? 288u : 242u) * s->rec;
+        {
+            /* with deferred lines the field before must be out of the store */
+            s->field_on = s->bucket >= 0 && (s->dq_cap ? s->dq_r >= s->dq_n : s->out_free >= (s->std == 1 ? 288u : 242u) * s->rec);
+            if (s->field_on && s->dq_cap) s->dq_n = s->dq_r = 0;
+        }
         int64_t a0 = e + act0;
         if (a0 < 0 || a0 + actL > nb16) s->l_drop_cut++;
         else if ((s->sel & VF_SEL_NOVBI) && (flags & VF_F_VBI)) s->l_vbi++;
         else if ((s->sel & VF_SEL_FIELD1) && (flags & VF_F_FIELD2)) s->l_vbi++;
         else if ((s->sel & VF_SEL_PACKED) && !s->vlocked) s->l_drop_cut++;
         else if (s->rate_Bps && (fields ? !s->field_on : s->bucket < (int32_t)s->rec)) s->l_drop_rate++;
-        else if (nl < max_lines) {
+        else if (s->dq_cap && fields) {
+            if (s->dq_n < s->dq_cap) {
+                if (s->rate_Bps) s->bucket -= (int32_t)s->rec;
+                vf_defer(s, a0, actL, s->lineno | (found ? 0x400u : 0), (s->lineno + (s->fieldcnt >> 1)) & 1);
+                s->l_out++;
+            } else s->l_drop_rate++;
+        } else if (nl < max_lines) {
             uint32_t q0 = DM_CYC();
             if (s->rate_Bps) s->bucket -= (int32_t)s->rec;
             uint8_t *o = out + nl * s->rec;
             if (s->sel & VF_SEL_PACKED) {
                 uint8_t lv[256]; const unsigned hd = s->lineno | (found ? 0x400u : 0), px = s->px;
                 vf_slice(s, nb, a0, actL, lv);
-                o[0] = (uint8_t)hd; o[1] = (uint8_t)(hd >> 8);
                 /* the dither pattern flips every frame, so averaging two frames gives the levels in between */
-                for (unsigned p = 0, d = (s->lineno + (s->fieldcnt >> 1)) & 1; p < px; p += 2) {
-                    const unsigned q0 = vf_q4(lv[p], d), q1 = p + 1 < px ? vf_q4(lv[p + 1], d ^ 1) : 0;
-                    o[2 + p / 2] = (uint8_t)(q0 | q1 << 4);
-                }
+                vf_pack(o, hd, lv, px, (s->lineno + (s->fieldcnt >> 1)) & 1);
             } else {
             /* bins are 0.2 us: 1/16 us = 3.2 bins/65536 per Q16 unit -> multiply by round(3.2 * 2^16) / 2^32 */
             uint32_t t16 = (uint32_t)(t0_16 + ((e * 209715) >> 32));

@@ -15,6 +15,8 @@ const COLOUR_WEAK = 4
 const COLOUR_VLOCK = 8
 /** Bytes of a colour record before its U/V pairs: the shared 8-byte header, then burst and reference phase. */
 const COLOUR_HEADER = VIDEO_RECORD_HEADER + 2
+/** Last picture line of each field: a packed field is shown once it has come this far. */
+const FIELD_END = { pal: [310, 623], ntsc: [261, 524] } as const
 const GREY = Uint8Array.from({ length: 256 }, (_, level) => greyOfLevel(level))
 
 /**
@@ -40,6 +42,9 @@ export class Picture {
   private chromaAt = new Float64Array(0)
   private rgba = new Uint8ClampedArray(0)
   private latest = 0
+  /** Packed lines of the field still arriving: its lines come spread over several frames and are shown together. */
+  private staged: { row: number; points: Uint8Array }[] = []
+  private stagedLine = 0
   /** Running burst amplitude: transmitters send colour stronger or weaker than nominal, in step with the burst. */
   private burst = VIDEO_NOMINAL_BURST
 
@@ -50,6 +55,8 @@ export class Picture {
   clear(): void {
     this.width = this.rows = this.lines = this.segments = 0
     this.luma = new Float32Array(0)
+    this.staged = []
+    this.stagedLine = 0
     this.changes++
   }
 
@@ -79,18 +86,35 @@ export class Picture {
       const flags = packed ? LUMA_VLOCK | (packet.state & 4 ? LUMA_NTSC : 0) : payload[at + 2]
       if (!(flags & LUMA_VLOCK)) continue
       this.fit(width, !!(flags & LUMA_NTSC))
-      const row = rowOfLine(packed ? head & 0x3ff : head, this.ntsc)
-      if (row < 0) continue
-      const levels = packed ? unpackLevels(payload, at + 2, width) : payload.subarray(at + VIDEO_RECORD_HEADER, at + record)
-      // A row that went stale shows the new line as it is: there is nothing current to blend with.
-      this.place(row, levels, this.smooth && now - this.seenAt[row] <= VIDEO_FIELD_STALE_MS ? VIDEO_SMOOTH_KEEP : 0)
-      this.seenAt[row] = now
-      this.lines++
-      this.changes++
-      // A camera that sends one field only (or a field lost to the link) would leave every other row black.
-      const pair = row ^ 1
-      if (now - this.seenAt[pair] > VIDEO_FIELD_STALE_MS) this.place(pair, levels, 0)
+      const line = packed ? head & 0x3ff : head
+      const row = rowOfLine(line, this.ntsc)
+      if (!packed) {
+        if (row >= 0) this.show(row, payload.subarray(at + VIDEO_RECORD_HEADER, at + record), now)
+        continue
+      }
+      // A lower line number than the last one starts a new field: what was waiting is as complete as it gets.
+      if (line < this.stagedLine) this.showStaged(now)
+      this.stagedLine = line
+      if (row >= 0) this.staged.push({ row, points: payload.slice(at + 2, at + record) })
+      if (FIELD_END[this.ntsc ? 'ntsc' : 'pal'].some((end) => line >= end)) this.showStaged(now)
     }
+  }
+
+  private showStaged(now: number): void {
+    for (const { row, points } of this.staged) this.show(row, unpackLevels(points, 0, this.width), now)
+    this.staged = []
+    this.stagedLine = 0
+  }
+
+  private show(row: number, levels: Uint8Array, now: number): void {
+    // A row that went stale shows the new line as it is: there is nothing current to blend with.
+    this.place(row, levels, this.smooth && now - this.seenAt[row] <= VIDEO_FIELD_STALE_MS ? VIDEO_SMOOTH_KEEP : 0)
+    this.seenAt[row] = now
+    this.lines++
+    this.changes++
+    // A camera that sends one field only (or a field lost to the link) would leave every other row black.
+    const pair = row ^ 1
+    if (now - this.seenAt[pair] > VIDEO_FIELD_STALE_MS) this.place(pair, levels, 0)
   }
 
   /** Colour records carry U/V pairs in luminance steps (149 from black to white), already rotated to the burst. */
@@ -134,6 +158,8 @@ export class Picture {
     this.seenAt = new Float64Array(this.rows).fill(-Infinity)
     this.segments = 0
     this.burst = VIDEO_NOMINAL_BURST
+    this.staged = []
+    this.stagedLine = 0
   }
 
   private place(row: number, levels: Uint8Array, keep: number): void {

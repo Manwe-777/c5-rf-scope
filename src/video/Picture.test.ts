@@ -148,9 +148,34 @@ describe('Picture', () => {
 
   it('reads packed lines: four bits a point, the line number in the record, the standard from the frame', () => {
     const picture = new Picture()
-    const payload = Uint8Array.from([22, 0x04, 0xf0, 0x0f])
-    picture.add({ kind: 'packed', seq: 0, count: 1, width: 4, record: 4, state: 7, tipKhz: 0, blankKhz: 0, payload }, 0)
+    const payload = Uint8Array.from([22, 0x04, 0xf0, 0x0f, 261 & 255, 0x04 | (261 >> 8), 0, 0])
+    picture.add({ kind: 'packed', seq: 0, count: 2, width: 4, record: 4, state: 7, tipKhz: 0, blankKhz: 0, payload }, 0)
     expect(picture.rows).toBe(480)
     expect([0, 1, 2, 3].map((x) => greyAt(picture, 0, x))).toEqual([0, 255, 255, 0])
+  })
+
+  const packedLine = (line: number, byte: number): VideoPacket => ({
+    kind: 'packed', seq: 0, count: 1, width: 4, record: 4, state: 7, tipKhz: 0, blankKhz: 0,
+    payload: Uint8Array.from([line & 255, line >> 8, byte, byte]),
+  })
+
+  it('a packed field arriving in pieces is shown whole, once its last line is in', () => {
+    const picture = new Picture()
+    picture.add(packedLine(22, 0xff), 0)
+    picture.add(packedLine(100, 0xff), 10)
+    expect(picture.lines).toBe(0)
+    picture.add(packedLine(261, 0xff), 20)
+    expect(greyAt(picture, 0, 0)).toBe(255)
+    expect(greyAt(picture, 156, 0)).toBe(255)
+  })
+
+  it('a packed field that lost its end is shown when the next field starts', () => {
+    const picture = new Picture()
+    picture.add(packedLine(22, 0xff), 0)
+    picture.add(packedLine(200, 0xff), 10)
+    picture.add(packedLine(30, 0xff), 40)
+    expect(greyAt(picture, 0, 0)).toBe(255)
+    expect(greyAt(picture, 356, 0)).toBe(255)
+    expect(picture.lines).toBe(2)
   })
 })
