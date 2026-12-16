@@ -1,4 +1,4 @@
-/* Portable on-chip spectra for targets without a validated continuous backend.
+/* On-chip spectra and panorama sweeps.
  * Each frame is an independent snapshot. Frame indices use elapsed wall time,
  * and flag bit 3 explicitly marks the gaps between acquisitions. */
 #include "spectrum.h"
@@ -17,58 +17,31 @@
 #include <string.h>
 #include <stdlib.h>
 #include "rf_sweep.h"
-#if CONFIG_IDF_TARGET_ESP32C5
 #include "fft_r4_sc16.h"
-#endif
 
-#if CONFIG_IDF_TARGET_ESP32C61
-#define MAX_FFT 1024u
-#else
 #define MAX_FFT 2048u
-#endif
 #define HEADER_BYTES 28u
-#if CONFIG_IDF_TARGET_ESP32C2
-/* Quiescent during RF capture; keep heap/stacks in the other SRAM banks. */
-#define SPEC_STORAGE __attribute__((section(".c2_spectrum"),aligned(16)))
-#elif CONFIG_IDF_TARGET_ESP32C5
 /* The C5 extensions need the SRAM below the dump bank. The workspace lives in
  * the upper quarter of the dump bank, above every spectrum snapshot; longer
  * captures and continuous runs may overwrite it, so it is rebuilt per run. */
 #define SPEC_STORAGE __attribute__((section(".c5_spectrum"),aligned(16)))
 #define SPEC_REBUILD_WORKSPACE 1
-#else
-#define SPEC_STORAGE
-#endif
 static int16_t fft_data[2 * MAX_FFT] __attribute__((aligned(16))) SPEC_STORAGE;
 static int16_t window[MAX_FFT] SPEC_STORAGE;
 static float powers[MAX_FFT] SPEC_STORAGE;
 static uint8_t frame[HEADER_BYTES + MAX_FFT + 4] SPEC_STORAGE;
 static unsigned setup_n;
 static bool ready;
-spectrum_workspace_t spectrum_workspace(void) {
-    setup_n=0;
-    return (spectrum_workspace_t){fft_data,window,powers,frame};
-}
 
 static int16_t twiddles[MAX_FFT] __attribute__((aligned(16))) SPEC_STORAGE;
-bool spectrum_fft_init(void) {
+static bool spectrum_fft_init(void) {
     if(!ready) ready=dsps_fft2r_init_sc16(twiddles,MAX_FFT)==ESP_OK;
     return ready;
 }
 
 static const unsigned rates[] = {
-#if CONFIG_IDF_TARGET_ESP32H2
-    0, 0, 0, 0, 0, 0, 16000000, 32000000, 10666667, 6400000
-#elif CONFIG_IDF_TARGET_ESP32C3 || CONFIG_IDF_TARGET_ESP32C6
-    80000000
-#elif CONFIG_IDF_TARGET_ESP32 || CONFIG_IDF_TARGET_ESP32S2 || CONFIG_IDF_TARGET_ESP32C2
-    80000000, 40000000, 0, 0, 0, 0, 16000000
-#else
     80000000, 40000000, 20000000, 10000000, 8000000, 4000000
-#if CONFIG_IDF_TARGET_ESP32C5
     ,2000000,8000000,16000000,26666667 /* NSPEC FIR profiles, not hardware dividers. */
-#endif
-#endif
 };
 static unsigned rate_hz(unsigned code) {
     return code < sizeof(rates)/sizeof(rates[0]) ? rates[code] : 0;
@@ -82,59 +55,20 @@ static unsigned reverse(unsigned x, unsigned bits) {
 }
 static int16_t clamp16(int32_t v) {return v>32767?32767:v< -32768?-32768:v;}
 
-static void capabilities(void) {
-    send_text("SPECINFO {\"continuous\":false,\"transports\":["
-#if CONFIG_IDF_TARGET_ESP32C2
-              "\"UART\""
-#else
-              "\"USB\",\"UART\""
-#endif
-              "],\"profiles\":[");
-    bool first=true;
-    for(unsigned r=0;r<sizeof(rates)/sizeof(rates[0]);r++) if(rates[r]
-#if CONFIG_IDF_TARGET_ESP32C5
-        && r<6
-#endif
-    ) {
-        for(unsigned n=256;n<=MAX_FFT;n*=2) {
-            char text[96];
-            snprintf(text,sizeof(text),"%s[%u,%u,%u,1,1,%u]",first?"":",",rates[r],r,n,
-#if CONFIG_IDF_TARGET_ESP32C61 || CONFIG_IDF_TARGET_ESP32C6 || CONFIG_IDF_TARGET_ESP32C3
-                     n==256 && burst_serial_port()!=BURST_SERIAL_UART
-#else
-                     0u
-#endif
-            );
-            send_text(text); first=false;
-        }
-    }
-    send_text("]}\n");
-}
-
 bool spectrum_command(const char *line, unsigned frequency_mhz, spectrum_acquire_fn acquire) {
-    unsigned dc_mode;char dc_extra;
-    if(!strcmp(line,"DC?")){char text[16];snprintf(text,sizeof(text),"DC %u\n",spectrum_dc_mode);send_text(text);return true;}
-    if(sscanf(line,"DC %u %c",&dc_mode,&dc_extra)==1 && dc_mode<2){spectrum_dc_mode=dc_mode;send_text("OK\n");return true;}
-    if(!strcmp(line,"SPECINFO?")) {capabilities();return true;}
     bool narrow=false;
-#if CONFIG_IDF_TARGET_ESP32C5
     narrow=!strncmp(line,"NSPEC ",6);
     if(narrow)++line;
-#endif
     if(strncmp(line,"SPEC ",5)) return false;
     unsigned ms,stride,units,det,rate,n,stats=0; char extra;
     int fields=sscanf(line,"SPEC %u %u %u %u %u %u %u %c",&ms,&stride,&units,&det,&rate,&n,&stats,&extra);
     if((fields!=6 && fields!=7) || stats>1 || ms>86400000u || stride!=1 || !units || units>8 || det>1 ||
        !rate_hz(rate) || n<256 || n>MAX_FFT || (n&(n-1))
-#if CONFIG_IDF_TARGET_ESP32C5
        || (narrow?(rate<6 || rate>9 || !((frequency_mhz>=2130&&frequency_mhz<=2730)||(frequency_mhz>=4790&&frequency_mhz<=5990))):rate>=6)
-#endif
        ) {
         send_text("ERR spec_args\n");return true;
     }
-#ifdef SPEC_REBUILD_WORKSPACE
     dsps_fft2r_deinit_sc16();ready=false;setup_n=0;
-#endif
     spectrum_fft_init();
     if(!ready) {send_text("ERR spectrum_memory\n");return true;}
     if(setup_n!=n) {
@@ -166,12 +100,10 @@ bool spectrum_command(const char *line, unsigned frequency_mhz, spectrum_acquire
             }
             /* The ANSI kernel rounds correctly on all architectures. */
             dsps_fft2r_sc16_ansi(fft_data,n);
-#if CONFIG_IDF_TARGET_ESP32C5
             // Fine tuning removes the raw LO DC before mixing. Do not notch
             // the new, digitally selected center (which contains real RF).
             extern int c5_spectrum_shift_khz;
             if(!c5_spectrum_shift_khz)
-#endif
             spectrum_dc_apply(&dc,fft_data,n);
             for(unsigned j=0;j<n;j++) {
                 float re=fft_data[2*j],im=fft_data[2*j+1],p=re*re+im*im;
@@ -201,7 +133,6 @@ bool spectrum_command(const char *line, unsigned frequency_mhz, spectrum_acquire
     send_text(text);return true;
 }
 
-#if CONFIG_IDF_TARGET_ESP32C5
 // A complete, frequency-tagged panorama is emitted only after every hop succeeds.
 // Reuse the normal Hann FFT and its normalization, preserving the fixed view.
 static uint32_t sweep_thresholds[256];
@@ -269,4 +200,3 @@ bool spectrum_sweep_command(const char *line,spectrum_acquire_fn acquire,spectru
     free(map);snprintf(text,sizeof(text),"SPECEND %u %u %u\n",status,seq,stopped);send_text(text);
     return true;
 }
-#endif

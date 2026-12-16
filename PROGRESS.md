@@ -12,6 +12,7 @@
 - Firmware video additions (`VFMPACK` in `CAPS`): packed records (2-byte header, four bits a point) in `VFP` frames, whole fields instead of scattered lines, first field only. Checked on the PC with the upstream demodulator tests and simulated PAL and NTSC signals; on the board only without a signal.
 - The app uses the packed mode when the board offers it, and offers 192 and 256 points per line.
 - Clicking an analog channel in the band strip opens the video view on that channel.
+- Firmware reduced to what the app uses (commands listed in `firmware/README.md`): about 8500 lines of source down to 3100, image 951 kB down to 858 kB, 15 kB of main RAM free. The trimmed video demodulator gives byte-identical output to the version before on simulated PAL and NTSC signals; spectrum, narrow spectrum, both sweeps and the video modes checked on the board and in the app.
 
 ## Known issues
 
@@ -19,9 +20,7 @@
 - Over the UART port at 1 Mbaud a 256-point picture refreshes about 3 times a second (a field is about 31 kB against 90 kB/s).
 - One colour line from the board is noisier than the colour it carries (10 steps against 7 measured), so colour is only usable averaged: it is coarse and lags.
 - The firmware tunes whole MHz for video.
-- The firmware's main RAM is full: the `CSPEC` table moved to LP RAM to make the build link.
 
 ## Next
 
 - Check the packed mode on a transmitter, over UART and over the native USB port; read `DSTAT?` for the board's CPU load at 256 points.
-- Remove the firmware parts this app does not use (GFSK packet receiver, raw IQ streaming, `CSPEC`).

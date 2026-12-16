@@ -21,9 +21,24 @@ With the board on its UART USB-C port:
 idf.py -p /dev/ttyUSB0 flash
 ```
 
-## Changes from upstream
+## Commands
 
-`CAPS` lists `VFMPACK`. The `sel` argument of `VFM` takes three more bits:
+The firmware keeps only what the app uses; everything else of the upstream firmware is removed (other chips, raw IQ capture and streaming, the continuous spectrogram, the GFSK packet receiver, the video path on the dump engine, manual tuning and gain commands, diagnostics).
+
+| Command | Purpose |
+| --- | --- |
+| `SYNC <nonce>`, `RELEASE`, `TRANSPORT?`, `BAUD <rate>`, `INFO`, `CAPS` | Session and transport |
+| `P4CONFIGK <khz> <gain %\|-1> <filter 11\|20\|40>` | Tune, set gain and filter |
+| `SPEC`, `NSPEC` | Spectrum frames at the tuned frequency |
+| `P4SWEEP?`, `P4SWEEP <khz> <span khz> <gain> <fft>` | Panorama sweep |
+| `VFM <2> <0> <px> <std> <pol> <sel> <kBps> [<cseg> [<every> [<step>]]]` | FM video line stream |
+| `PLEVEL?`, `PSTAT?`, `DSTAT?` | Signal level and statistics of the last video run |
+
+Any line from the host stops a running `SPEC`, `P4SWEEP` or `VFM`.
+
+## Video additions
+
+`CAPS` lists `VFMPACK`. The `sel` argument of `VFM` takes three more bits than upstream:
 
 | Bit | Meaning |
 | --- | --- |
@@ -33,4 +48,6 @@ idf.py -p /dev/ttyUSB0 flash
 
 Packed records travel in `VFP seq t_us nlines record_bytes gap crc tip_khz blank_khz st px` frames. A record is a `u16` (bits 0-9 line number, bit 10 sync edge measured) followed by `px` points of four bits, low half of each byte first. A point is `(level + dither - 56) / 11` clamped to 0-15, where `level` is the 8-bit level of the unpacked records and `dither` is 0 or 5 on a checkerboard that flips every frame.
 
-The `CSPEC` table `cs_k8` is in LP RAM.
+## Check the filters
+
+`check_dsp.py` (needs numpy and scipy) checks the spectrum filter profiles in `main/common/c5_narrow_filter.h`.

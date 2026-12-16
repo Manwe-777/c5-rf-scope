@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 import numpy as np
 from scipy.signal import remez,freqz
-header=(Path(__file__).parents[1]/"upstream/main/common/c5_narrow_filter.h").read_text()
+header=(Path(__file__).parent/"main/common/c5_narrow_filter.h").read_text()
 for name,fs,span,d,n in [("c5_narrow_taps",20,1,10,48),("c5_taps_5mhz",80,5,10,64),("c5_taps_10mhz",80,10,5,32),("c5_taps_20mhz",80,20,3,32)]:
  raw=re.search(name+r"\[.*?\] = \{(.*?)\}",header,re.S)[1]
  taps=np.array([int(v) for v in raw.replace("\n","").split(",")])

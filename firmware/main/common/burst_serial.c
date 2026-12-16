@@ -11,13 +11,8 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "soc/soc_caps.h"
-#if SOC_USB_SERIAL_JTAG_SUPPORTED
 #include "hal/usb_serial_jtag_ll.h"
-#endif
 #include "sdkconfig.h"
-#if CONFIG_IDF_TARGET_ESP32S2
-#include "esp_private/usb_console.h"
-#endif
 
 #ifndef CONFIG_ESP_SDR_UART_BAUD
 #define CONFIG_ESP_SDR_UART_BAUD 2000000
@@ -34,7 +29,6 @@ static struct {
     int64_t last_byte;
 } input[BURST_SERIAL_COUNT];
 
-#if CONFIG_IDF_TARGET_ESP32C5
 /* A host reset invalidates the old stream. Reset both clock domains of the
  * C5 CDC async FIFOs as well as the partial command, before accepting the
  * new host's session. The protocol uses polling, not the IDF USB ISR.
@@ -53,14 +47,12 @@ static bool usb_reset_poll(void) {
     memset(&input[BURST_SERIAL_USB],0,sizeof(input[BURST_SERIAL_USB]));
     return true;
 }
-#endif
 
 /* Transport commands are consumed here for every receiver backend. The ACK
  * is completely transmitted at the old rate before changing UART0. The rate
  * is session-only; every boot starts with CONFIG_ESP_SDR_UART_BAUD. */
 static bool baud_command(const char *line) {
     if (strcmp(line, "BAUD?") && strcmp(line, "BAUD") && strncmp(line, "BAUD ", 5)) return false;
-#if CONFIG_ESP_SDR_UART_ENABLED
     if (active_port == BURST_SERIAL_UART) {
         char response[32];
         if (!strcmp(line, "BAUD?")) {
@@ -85,19 +77,11 @@ static bool baud_command(const char *line) {
         memset(&input[BURST_SERIAL_UART], 0, sizeof(input[BURST_SERIAL_UART]));
         return true;
     }
-#endif
     burst_serial_send("ERR baud_transport\n", sizeof("ERR baud_transport\n")-1);
     return true;
 }
 
-#if CONFIG_IDF_TARGET_ESP32S2
-static void usb_ready(void *arg) { (void)arg; }
-#endif
 void burst_serial_init(void) {
-#if CONFIG_IDF_TARGET_ESP32S2
-    ESP_ERROR_CHECK(esp_usb_console_set_cb(usb_ready,usb_ready,NULL));
-#endif
-#if CONFIG_ESP_SDR_UART_ENABLED
     uart_baud = CONFIG_ESP_SDR_UART_BAUD;
     const uart_config_t config = {
         .baud_rate = uart_baud,
@@ -115,7 +99,6 @@ void burst_serial_init(void) {
      * TX uses the FIFO directly so all waits have a bounded deadline. */
     ESP_ERROR_CHECK(uart_driver_install(UART_NUM_0, 8192, 0, 0, NULL, 0));
     ESP_ERROR_CHECK(uart_flush_input(UART_NUM_0));
-#endif
 }
 
 burst_serial_port_t burst_serial_port(void) { return active_port; }
@@ -125,28 +108,14 @@ unsigned burst_serial_baud(void) {
 
 static int read_port(burst_serial_port_t port, void *buffer, size_t size) {
     if (port == BURST_SERIAL_UART) {
-#if CONFIG_ESP_SDR_UART_ENABLED
         return uart_read_bytes(UART_NUM_0, buffer, size, 0);
-#else
-        return 0;
-#endif
     }
-#if SOC_USB_SERIAL_JTAG_SUPPORTED
-#if CONFIG_IDF_TARGET_ESP32C5
     if(usb_reset_poll())return 0;
-#endif
     return usb_serial_jtag_ll_read_rxfifo(buffer, size > 64 ? 64 : size);
-#elif CONFIG_IDF_TARGET_ESP32S2
-    return esp_usb_console_read_buf(buffer,size);
-#else
-    return 0;
-#endif
 }
 
 bool burst_serial_stop_requested(void) {
-#if CONFIG_IDF_TARGET_ESP32C5
     if(active_port==BURST_SERIAL_USB && usb_reset_poll())return true;
-#endif
     char c; bool stopped=false;
     for(unsigned j=0;j<128 && read_port(active_port,&c,1)==1;j++) {
         stopped=true;
@@ -163,14 +132,9 @@ int IRAM_ATTR burst_serial_try_send(const void *data, size_t size) {
     const uint8_t *p = data;
     size_t done = 0;
     if (active_port == BURST_SERIAL_UART) {
-#if CONFIG_ESP_SDR_UART_ENABLED
         int sent = uart_tx_chars(UART_NUM_0, (const char *)p, size > 128 ? 128 : size);
         return sent < 0 ? 0 : sent;
-#else
-        return 0;
-#endif
     }
-#if SOC_USB_SERIAL_JTAG_SUPPORTED
     while (done < size && usb_serial_jtag_ll_txfifo_writable()) {
         size_t chunk = size - done > 64 ? 64 : size - done;
         int sent = usb_serial_jtag_ll_write_txfifo(p + done, chunk);
@@ -178,14 +142,12 @@ int IRAM_ATTR burst_serial_try_send(const void *data, size_t size) {
         if (sent <= 0) break;
         done += sent;
     }
-#endif
     return (int)done;
 }
 
 /* Interrupt-driven native-USB transmit from a caller-owned byte ring (single
  * producer = main loop, single consumer = ISR). Keeps the 64-byte USB FIFO
  * refilled while the CPU runs DSP code. UART callers poll try_send instead. */
-#if SOC_USB_SERIAL_JTAG_SUPPORTED
 #include "esp_intr_alloc.h"
 #include "soc/interrupts.h"
 static intr_handle_t ring_isr;
@@ -210,9 +172,7 @@ static void IRAM_ATTR ring_tx_isr(void *arg) {
     ring_fill();
     if (*ring_head == *ring_tail) usb_serial_jtag_ll_disable_intr_mask(USB_SERIAL_JTAG_INTR_SERIAL_IN_EMPTY);
 }
-#endif
 bool burst_serial_ring_start(const uint8_t *buf, unsigned size, volatile unsigned *head, volatile unsigned *tail) {
-#if SOC_USB_SERIAL_JTAG_SUPPORTED
     if (active_port != BURST_SERIAL_USB) return false;
     ring_buf = buf; ring_size = size; ring_head = head; ring_tail = tail;
     usb_serial_jtag_ll_disable_intr_mask(USB_SERIAL_JTAG_INTR_SERIAL_IN_EMPTY);
@@ -222,13 +182,8 @@ bool burst_serial_ring_start(const uint8_t *buf, unsigned size, volatile unsigne
         return false;
     }
     return true;
-#else
-    (void)buf; (void)size; (void)head; (void)tail;
-    return false;
-#endif
 }
 void IRAM_ATTR burst_serial_ring_kick(void) {
-#if SOC_USB_SERIAL_JTAG_SUPPORTED
     if (!ring_isr) return;
     /* The IN-empty status is an event: prime the FIFO here, then let the ISR
      * continue once the host has taken the packet. */
@@ -236,16 +191,13 @@ void IRAM_ATTR burst_serial_ring_kick(void) {
     ring_fill();
     if (*ring_head != *ring_tail) usb_serial_jtag_ll_ena_intr_mask(USB_SERIAL_JTAG_INTR_SERIAL_IN_EMPTY);
     portCLEAR_INTERRUPT_MASK_FROM_ISR(irq);
-#endif
 }
 void burst_serial_ring_stop(void) {
-#if SOC_USB_SERIAL_JTAG_SUPPORTED
     if (!ring_isr) return;
     usb_serial_jtag_ll_disable_intr_mask(USB_SERIAL_JTAG_INTR_SERIAL_IN_EMPTY);
     esp_intr_free(ring_isr);
     ring_isr = NULL;
     usb_serial_jtag_ll_clr_intsts_mask(USB_SERIAL_JTAG_INTR_SERIAL_IN_EMPTY);
-#endif
 }
 
 /* Non-blocking line reader for long-running commands: true once a complete
@@ -329,9 +281,7 @@ bool IRAM_ATTR burst_serial_send(const void *data, size_t size) {
     size_t original = size;
     int64_t deadline = transfer_deadline(size);
     while (size) {
-#if CONFIG_IDF_TARGET_ESP32C5
         if(active_port==BURST_SERIAL_USB && usb_reset_poll())return false;
-#endif
         if (esp_timer_get_time() >= deadline) return false;
         int sent;
         if (active_port == BURST_SERIAL_UART) {
@@ -339,35 +289,19 @@ bool IRAM_ATTR burst_serial_send(const void *data, size_t size) {
             if (sent < 0) return false;
             if (!sent) vTaskDelay(1);
         } else {
-#if SOC_USB_SERIAL_JTAG_SUPPORTED
             if (!usb_serial_jtag_ll_txfifo_writable()) continue;
             sent = usb_serial_jtag_ll_write_txfifo(p, size > 64 ? 64 : size);
             usb_serial_jtag_ll_txfifo_flush();
-#elif CONFIG_IDF_TARGET_ESP32S2
-
-            sent=esp_usb_console_write_buf((const char *)p,size>64?64:size);
-            if(sent<0)return false;
-            if(!sent)taskYIELD();
-            else esp_usb_console_flush();
-#else
-            return false;
-#endif
         }
         p += sent;
         size -= sent;
     }
-#if SOC_USB_SERIAL_JTAG_SUPPORTED
     if (active_port == BURST_SERIAL_USB && original && original % 64 == 0) {
         while (!usb_serial_jtag_ll_txfifo_writable()) {
-#if CONFIG_IDF_TARGET_ESP32C5
             if(usb_reset_poll())return false;
-#endif
             if (esp_timer_get_time() >= deadline) return false;
         }
         usb_serial_jtag_ll_txfifo_flush();
     }
-#else
-    (void)original;
-#endif
     return true;
 }
