@@ -8,15 +8,20 @@
 - Video: automatic centring of the signal in the demodulator's window (checked live: the OSD text and peak white no longer come out black), and line smoothing.
 - Video colour from the board's `VFC` frames, averaged over 24 rows and over repeats, scaled by the burst level. Checked live on an NTSC transmitter.
 - Dot pattern from the colour carrier filtered out above 96 points per line.
+- Firmware source in `firmware/`, built with the pinned ESP-IDF and flashed to the board. A backup of the board's previous image is in `firmware/backup/` (not in git).
+- Firmware video additions (`VFMPACK` in `CAPS`): packed records (2-byte header, four bits a point) in `VFP` frames, whole fields instead of scattered lines, first field only. Checked on the PC with the upstream demodulator tests and simulated PAL and NTSC signals; on the board only without a signal.
+- The app uses the packed mode when the board offers it, and offers 192 and 256 points per line.
+- Clicking an analog channel in the band strip opens the video view on that channel.
 
 ## Known issues
 
-- Over the UART port (CH340, 1 Mbaud) the board sends about 880 lines a second, so the picture takes about a second to refresh and smears on movement. The native USB port is not tried yet.
+- The packed mode is not yet checked on a real transmitter, and the native USB port is not tried yet.
+- Over the UART port at 1 Mbaud a 256-point picture refreshes about 3 times a second (a field is about 31 kB against 90 kB/s).
 - One colour line from the board is noisier than the colour it carries (10 steps against 7 measured), so colour is only usable averaged: it is coarse and lags.
-- The dot filter softens the OSD text at 128 points per line.
 - The firmware tunes whole MHz for video.
+- The firmware's main RAM is full: the `CSPEC` table moved to LP RAM to make the build link.
 
 ## Next
 
-- Try the native USB port (850 kB/s budget).
-- A firmware build for this project: whole fields at a lower rate on slow links, and without the parts this app does not use.
+- Check the packed mode on a transmitter, over UART and over the native USB port; read `DSTAT?` for the board's CPU load at 256 points.
+- Remove the firmware parts this app does not use (GFSK packet receiver, raw IQ streaming, `CSPEC`).

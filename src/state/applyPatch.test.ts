@@ -68,4 +68,9 @@ describe('applyPatch', () => {
     expect(applyPatch(video, { videoShift: 2_000_000 }).revision).toBe(2)
     expect(applyPatch(video, { videoSmooth: false }).revision).toBe(1)
   })
+
+  it('opening video on a channel from a sweep lands exactly on that channel', () => {
+    const next = applyPatch(start({ span: 320_000_000, center: 5_795_000_000 }), { video: true, center: 5_917_000_000 })
+    expect(next.settings).toMatchObject({ video: true, center: 5_917_000_000 })
+  })
 })

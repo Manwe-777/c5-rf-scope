@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { FPV_SYSTEMS } from '../data/fpvSystems'
+import { ANALOG_BANDS, FPV_SYSTEMS } from '../data/fpvSystems'
 import { usePlotHover } from '../hooks/usePlotHover'
 import { fractionOf } from '../lib/fractionOf'
 import { frequencyAt } from '../lib/frequencyAt'
@@ -13,13 +13,14 @@ const LANE = 14
 const GAP = 2
 const PAD = 6
 
-/** One lane per enabled FPV system between the two plots; hovering lists what uses the frequency. */
+/** One lane per enabled FPV system between the two plots; hovering lists what uses the frequency, and an analog channel opens its video. */
 export function BandStrip() {
   const on = useFpvStore((s) => s.on)
   const selected = useFpvStore((s) => s.selected)
   const center = useRadioStore((s) => s.settings.center)
   const span = useRadioStore((s) => s.settings.span)
   const fraction = useHoverStore((s) => s.fraction)
+  const patch = useRadioStore((s) => s.patch)
   const hover = usePlotHover()
   const systems = FPV_SYSTEMS.filter((s) => selected.includes(s.id))
   if (!on || systems.length === 0) return null
@@ -38,10 +39,14 @@ export function BandStrip() {
             const left = fractionOf(c.low * 1e6, center, span)
             const right = fractionOf(c.high * 1e6, center, span)
             const hot = active.some((m) => m.system === system && m.label === c.label)
+            // Only analog channels carry a picture the board can show.
+            const watchable = ANALOG_BANDS.includes(system)
             return (
               <div
                 key={`${system.id}-${c.label}-${c.centre}`}
-                className="absolute flex items-center justify-center overflow-hidden whitespace-nowrap rounded text-[10px] font-medium leading-none text-bg"
+                title={watchable ? `Watch ${c.label} (${c.centre} MHz)` : undefined}
+                onClick={watchable ? () => patch({ video: true, center: c.centre * 1e6 }) : undefined}
+                className={`absolute flex items-center justify-center overflow-hidden whitespace-nowrap rounded text-[10px] font-medium leading-none text-bg ${watchable ? 'cursor-pointer' : ''}`}
                 style={{
                   left: `${left * 100}%`,
                   width: `${(right - left) * 100}%`,
