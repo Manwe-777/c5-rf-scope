@@ -281,7 +281,7 @@ export class Radio {
       await this.command(tune, tune + ' ', 3000)
       this.accepting = true
       const budget = Math.floor(videoBudget(this.uart, this.link.baud) / 1000)
-      await this.command(`VFM 2 0 ${video.width} 0 0 1 ${budget}`, 'OK VFM ', 6000)
+      await this.command(`VFM 2 0 ${video.width} 0 0 1 ${budget}${video.colour ? ' ' + video.colour : ''}`, 'OK VFM ', 6000)
       end = 'END VFM'
     } else if (isSweep(span)) {
       if (!this.sweepSupported) throw new Error('This firmware does not support sweeps.')

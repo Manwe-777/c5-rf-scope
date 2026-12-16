@@ -47,7 +47,8 @@ export function applyPatch(state: ControlState, patch: Patch): ControlState {
 
   const radioChanged =
     settings.center !== state.settings.center || settings.span !== state.settings.span || settings.gain !== state.settings.gain || settings.fft !== state.settings.fft ||
-    settings.video !== state.settings.video || settings.videoWidth !== state.settings.videoWidth || settings.videoShift !== state.settings.videoShift
+    settings.video !== state.settings.video || settings.videoWidth !== state.settings.videoWidth || settings.videoShift !== state.settings.videoShift ||
+    settings.videoColour !== state.settings.videoColour
 
   const mode = modeOf(settings)
   if (mode !== oldMode && !explicitLevels) {

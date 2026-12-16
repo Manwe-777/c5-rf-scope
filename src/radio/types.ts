@@ -28,6 +28,8 @@ export interface VideoConfig {
   width: number
   /** Where the receiver tunes relative to the channel frequency, in Hz; 'auto' centres on the measured signal. */
   offset: number | 'auto'
+  /** Colour values per line, 0 for a greyscale picture. */
+  colour: number
 }
 
 /** One checked VFL (luminance) or VFC (colour) frame of line records from the board's FM video demodulator. */

@@ -13,6 +13,7 @@ export function VideoControl() {
   const width = useRadioStore((s) => s.settings.videoWidth)
   const offset = useRadioStore((s) => s.settings.videoShift)
   const smooth = useRadioStore((s) => s.settings.videoSmooth)
+  const colour = useRadioStore((s) => s.settings.videoColour)
   const patch = useRadioStore((s) => s.patch)
   return (
     <Section title="Analog video">
@@ -47,9 +48,14 @@ export function VideoControl() {
               ))}
             </Select>
           </Field>
-          <Button active={smooth} onClick={() => patch({ videoSmooth: !smooth })}>
-            {smooth ? 'Smoothing on' : 'Smoothing off'}
-          </Button>
+          <div className="grid grid-cols-2 gap-2">
+            <Button active={colour} onClick={() => patch({ videoColour: !colour })}>
+              {colour ? 'Colour on' : 'Colour off'}
+            </Button>
+            <Button active={smooth} onClick={() => patch({ videoSmooth: !smooth })}>
+              {smooth ? 'Smooth on' : 'Smooth off'}
+            </Button>
+          </div>
         </>
       )}
     </Section>

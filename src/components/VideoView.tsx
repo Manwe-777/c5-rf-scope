@@ -17,7 +17,7 @@ export function VideoView() {
   const center = useRadioStore((s) => s.settings.center)
   const live = useRadioStore((s) => s.connection === 'live')
   const status = useVideoStatus()
-  const drawn = useRef({ source: null as HTMLCanvasElement | null, lines: -1, width: 0, height: 0 })
+  const drawn = useRef({ source: null as HTMLCanvasElement | null, changes: -1, width: 0, height: 0 })
 
   useFrame(() => {
     const el = canvas.current
@@ -25,8 +25,8 @@ export function VideoView() {
     const { picture } = videoBus
     const d = drawn.current
     if (!el || !ctx || !size.width) return
-    if (d.lines === picture.lines && d.width === size.width && d.height === size.height) return
-    d.lines = picture.lines
+    if (d.changes === picture.changes && d.width === size.width && d.height === size.height) return
+    d.changes = picture.changes
     d.width = size.width
     d.height = size.height
     ctx.fillStyle = '#000'
@@ -38,7 +38,7 @@ export function VideoView() {
       d.source.width = picture.width
       d.source.height = picture.rows
     }
-    d.source.getContext('2d')!.putImageData(new ImageData(picture.pixels as Uint8ClampedArray<ArrayBuffer>, picture.width, picture.rows), 0, 0)
+    d.source.getContext('2d')!.putImageData(new ImageData(picture.render() as Uint8ClampedArray<ArrayBuffer>, picture.width, picture.rows), 0, 0)
     const box = fitBox(size.width, size.height, ASPECT)
     ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(d.source, box.x, box.y, box.width, box.height)

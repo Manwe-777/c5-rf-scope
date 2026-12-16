@@ -19,6 +19,16 @@ export const VIDEO_CENTRE_MAX_HZ = 5_000_000
 export const VIDEO_CENTRE_MAX_MOVES = 4
 /** Share of the previous picture kept in each new line when smoothing is on. */
 export const VIDEO_SMOOTH_KEEP = 0.5
+/** Colour values the board measures across one line. */
+export const VIDEO_COLOUR_SEGMENTS = 16
+/** Colour arrives on every n-th line, so a row keeps its colour this long. */
+export const VIDEO_COLOUR_STALE_MS = 5000
+/** Rows averaged for one colour value: a single colour line is noisier than the colour it carries. */
+export const VIDEO_COLOUR_BLUR_ROWS = 24
+/** Burst amplitude of a transmitter at nominal colour level; a stronger burst means the colour is scaled down. */
+export const VIDEO_NOMINAL_BURST = 32
+/** Above this many points per line a point is too short to average the colour carrier away, which shows as dots. */
+export const VIDEO_DOT_FILTER_ABOVE = 96
 /** The demodulator needs a fixed gain; this percentage stands in for Auto. */
 export const VIDEO_AUTO_GAIN = 70
 export const VIDEO_FILTER_MHZ = 20

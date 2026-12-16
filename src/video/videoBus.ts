@@ -11,7 +11,7 @@ class VideoBus {
   blankKhz = 0
 
   publish(packet: VideoPacket, now: number): void {
-    if (packet.kind !== 'luma') return
+    if (packet.kind !== 'luma') return this.picture.add(packet, now)
     this.state = packet.state
     this.tipKhz = packet.tipKhz
     this.blankKhz = packet.blankKhz

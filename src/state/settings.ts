@@ -22,6 +22,7 @@ export interface Settings {
   videoShift: number | 'auto'
   /** Blend each new line with the one before it on the same row, which hides noise. */
   videoSmooth: boolean
+  videoColour: boolean
   /** Bumped by "reset hold" so the plots know to start a fresh peak trace. */
   holdRevision: number
 }
@@ -49,5 +50,6 @@ export const DEFAULT_SETTINGS: Settings = {
   videoWidth: 64,
   videoShift: 'auto',
   videoSmooth: true,
+  videoColour: true,
   holdRevision: 0,
 }

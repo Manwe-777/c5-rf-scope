@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { VIDEO_COLOUR_SEGMENTS } from '../lib/constants'
 import { useRadioStore } from '../state/useRadioStore'
 import { videoBus } from '../video/videoBus'
 import { BridgeLink } from './BridgeLink'
@@ -9,7 +10,7 @@ import { SerialLink } from './SerialLink'
 const host: RadioHost = {
   wanted: () => {
     const { settings, revision } = useRadioStore.getState()
-    const video = settings.video ? { width: settings.videoWidth, offset: settings.videoShift } : null
+    const video = settings.video ? { width: settings.videoWidth, offset: settings.videoShift, colour: settings.videoColour ? VIDEO_COLOUR_SEGMENTS : 0 } : null
     return { center: settings.center, span: settings.span, gain: settings.gain, fft: settings.fft, video, revision }
   },
   paused: () => useRadioStore.getState().settings.paused,

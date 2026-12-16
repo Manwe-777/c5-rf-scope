@@ -18,7 +18,24 @@ function packet(width: number, lines: { line: number; level: number; flags?: num
   return { kind: 'luma', seq: 0, count: lines.length, width, state: 3, tipKhz: 0, blankKhz: 0, payload }
 }
 
-const greyAt = (picture: Picture, row: number, x = 0) => picture.pixels[(row * picture.width + x) * 4]
+function colour(segments: number, lines: { line: number; u: number; v: number; flags?: number }[]): VideoPacket {
+  const width = 2 + 2 * segments
+  const payload = new Uint8Array(lines.length * (8 + width))
+  lines.forEach(({ line, u, v, flags = VLOCK }, i) => {
+    const at = i * (8 + width)
+    payload[at] = line & 255
+    payload[at + 1] = line >> 8
+    payload[at + 2] = flags
+    for (let s = 0; s < segments; s++) {
+      payload[at + 10 + 2 * s] = u & 255
+      payload[at + 11 + 2 * s] = v & 255
+    }
+  })
+  return { kind: 'colour', seq: 0, count: lines.length, width, state: 0, tipKhz: 0, blankKhz: 0, payload }
+}
+
+const rgbAt = (picture: Picture, row: number, x = 0) => [...picture.render().subarray((row * picture.width + x) * 4, (row * picture.width + x) * 4 + 3)]
+const greyAt = (picture: Picture, row: number, x = 0) => rgbAt(picture, row, x)[0]
 
 describe('Picture', () => {
   it('puts the first PAL field on even rows and the second on odd rows', () => {
@@ -88,5 +105,44 @@ describe('Picture', () => {
     expect(greyAt(picture, 0)).toBeLessThan(155)
     picture.add(packet(4, [{ line: 23, level: 64 }]), 5000)
     expect(greyAt(picture, 0)).toBe(0)
+  })
+
+  it('stays grey until colour arrives, then tints the line it arrived for', () => {
+    const picture = new Picture()
+    picture.add(packet(8, [{ line: 100, level: 138 }]), 0)
+    const [r, g, b] = rgbAt(picture, 154)
+    expect(r).toBe(g)
+    expect(g).toBe(b)
+    picture.add(colour(4, [{ line: 100, u: 0, v: 60 }]), 1)
+    const [red, green, blue] = rgbAt(picture, 154)
+    expect(red).toBeGreaterThan(green + 60)
+    expect(Math.abs(blue - 127)).toBeLessThan(3)
+  })
+
+  it('rows without their own colour take it from the coloured rows around them', () => {
+    const picture = new Picture()
+    picture.add(packet(8, [100, 110, 120].map((line) => ({ line, level: 138 }))), 0)
+    picture.add(colour(4, [{ line: 100, u: 0, v: 60 }, { line: 120, u: 0, v: 60 }]), 1)
+    const [red, green] = rgbAt(picture, 174)
+    expect(red).toBeGreaterThan(green + 60)
+  })
+
+  it('leaves out colour the board marks as weak, and forgets colour that stopped arriving', () => {
+    const picture = new Picture()
+    picture.add(packet(8, [{ line: 100, level: 138 }]), 0)
+    picture.add(colour(4, [{ line: 100, u: 0, v: 60, flags: 8 | 4 }]), 1)
+    expect(new Set(rgbAt(picture, 154)).size).toBe(1)
+    picture.add(colour(4, [{ line: 100, u: 0, v: 60 }]), 2)
+    expect(new Set(rgbAt(picture, 154)).size).toBeGreaterThan(1)
+    picture.add(packet(8, [{ line: 100, level: 138 }]), 60_000)
+    expect(new Set(rgbAt(picture, 154)).size).toBe(1)
+  })
+
+  it('at high detail, a point-to-point alternation from the colour carrier is averaged out', () => {
+    const picture = new Picture()
+    const dots = packet(128, [{ line: 100, level: 0 }])
+    for (let x = 0; x < 128; x++) dots.payload[8 + x] = x % 2 ? 160 : 116
+    picture.add(dots, 0)
+    expect(Math.abs(greyAt(picture, 154, 40) - greyAt(picture, 154, 41))).toBeLessThan(2)
   })
 })
