@@ -58,6 +58,7 @@ typedef struct {
     unsigned lineno, since_vs, miss_run, vs_bad, vs_off, acq_wait; int prev_seen, prev_broad;
     uint8_t fieldcnt; int have_blk; unsigned prev_n;
     int32_t bucket; int field_on;
+    uint32_t out_free;                              /* bytes the output can take now; the caller may lower it before a block */
     /* vf_block_p8: carried phase point, absolute byte count of the
      * next block, prediction floor after a relock (no line twice), phase re-init flag */
     unsigned pphase, pinit; int64_t sabs, done16;
@@ -82,6 +83,7 @@ static int vf_init(vf_t *s) {
     if (s->D != 2) return 0;
     if (s->px < 16 || s->px > 256) return 0;
     s->rec = (s->sel & VF_SEL_PACKED) ? 2 + (s->px + 1) / 2 : VF_REC + s->px; s->field_on = 1;
+    s->out_free = UINT32_MAX;
     s->locked = s->vlocked = 0; s->have_blk = 0; s->bucket = 4096; s->fieldcnt = 0; s->lineno = 0;
     return 1;
 }
@@ -556,8 +558,10 @@ static unsigned DM_ATTR vf_lines(vf_t *s, unsigned nb, int64_t t0_16, uint8_t *o
         if (s->sel & VF_SEL_FULL) flags |= VF_F_FULL;
         s->lines++;
         const int fields = (s->sel & VF_SEL_FIELDS) && s->vlocked;
-        /* field pacing: the budget may go into debt for one field; the next field starts only once it is repaid */
-        if (fields && (s->lineno == 1 || s->lineno == (s->std == 1 ? 313u : 264u))) s->field_on = s->bucket >= 0;
+        /* field pacing: the budget may go into debt for one field; the next field starts only once it is repaid
+         * and the output has room for all of it, so that no part of a field is lost on the way out */
+        if (fields && (s->lineno == 1 || s->lineno == (s->std == 1 ? 313u : 264u)))
+            s->field_on = s->bucket >= 0 && s->out_free >= (s->std == 1 ? 288u : 242u) * s->rec;
         int64_t a0 = e + act0;
         if (a0 < 0 || a0 + actL > nb16) s->l_drop_cut++;
         else if ((s->sel & VF_SEL_NOVBI) && (flags & VF_F_VBI)) s->l_vbi++;

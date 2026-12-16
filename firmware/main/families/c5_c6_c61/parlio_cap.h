@@ -262,13 +262,14 @@ static void pe_stop(pe_t *e) {
 }
 
 /* ------------------------------------------------------------ commands */
+static unsigned vfm_ring_bytes, vfm_overruns;   /* PSTAT?: output ring size and frames it refused in the last run */
 static void pc_stat(void) {
     char h[320];
     if (!pe_have) { reply("PSTAT none\n"); return; }
     const pe_t *e = &pe_last; double sec = (e->t_end - e->t_start) * 1e-6, tot = (double)e->cons64;
     snprintf(h, sizeof(h), "PSTAT blocks %" PRIu32 " bytes %" PRIu64 " lost %" PRIu64 " overruns %" PRIu32 " late %" PRIu32 " duty %.4f maxlag %" PRIu32
-             " lsb %u peak %u sec %.2f rate %.0f cpb %.2f\n", e->blocks, e->cons64, e->lost, e->overruns, e->late, tot > 0 ? 1.0 - (double)e->lost / tot : 0.0, e->maxlag,
-             e->lsb, e->peak, sec, sec > 0 ? tot / sec : 0.0, e->blocks ? (double)e->work_cyc / ((double)e->blocks * PE_BLK) : 0.0);
+             " lsb %u peak %u sec %.2f rate %.0f cpb %.2f ring %u refused %u\n", e->blocks, e->cons64, e->lost, e->overruns, e->late, tot > 0 ? 1.0 - (double)e->lost / tot : 0.0, e->maxlag,
+             e->lsb, e->peak, sec, sec > 0 ? tot / sec : 0.0, e->blocks ? (double)e->work_cyc / ((double)e->blocks * PE_BLK) : 0.0, vfm_ring_bytes, vfm_overruns);
     reply(h);
 }
 /* VFM on the gap-free PARLIO path.  "OK VFM" reports fin 20000000 (the bins have the 20 MS/s scale) and
@@ -276,6 +277,7 @@ static void pc_stat(void) {
  * overran); one VFL or VFP frame per PFR blocks (0.82 ms) to keep the header overhead low; a full USB ring drops
  * the frame (counted as overrun) instead of pausing the receiver. */
 #define PFR 4u
+#define VFM_RING_RESERVE 8192u
 /* VFMCOLOR: automatic colour line rate.  Colour every n-th line, n not a multiple of 3, 5 or 7, so that n and the
  * frame length (625 = 5^4, 525 = 3 * 5^2 * 7) are coprime and the coloured lines move by one line per frame (every
  * line gets colour within n frames).  The governor (below) follows the PARLIO ring backlog (CPU) and the dropped colour
@@ -297,7 +299,8 @@ static bool vfm_run_p8(vf_t *s) {
     uint8_t *tab = dm_fast_alloc(256), *out = dm_fast_alloc(maxl * rec), *cout = vc ? dm_fast_alloc(maxl * crec) : NULL;
     int16_t *bins = dm_fast_alloc((VFP_KEEP + PE_BLK / 8 + 4) * sizeof(int16_t));
     vf_run_t *runs = heap_caps_malloc(384 * sizeof(vf_run_t), MALLOC_CAP_8BIT);
-    bool ring = tab && out && bins && runs && (!vc || cout) && ring_open_sz(16384);
+    /* room for a whole field of packed lines (37 kB) beside the frame headers and colour frames */
+    bool ring = tab && out && bins && runs && (!vc || cout) && (ring_open_sz(65536) || ring_open_sz(32768) || ring_open_sz(16384));
     if (!ring) {
         free(tab); free(out); free(bins); free(runs); free(cout);
         char e[64]; snprintf(e, sizeof(e), "ERR vfm_memory %u\n", (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)); reply(e); return false;
@@ -319,6 +322,7 @@ static bool vfm_run_p8(vf_t *s) {
         s->rate_Bps -= vc->rate;
     } else snprintf(h, sizeof(h), "OK VFM %u %u %u %u %u %u %u %u\n", s->fin, s->D, s->px, s->std_force, s->pol_force, s->sel, s->rate_Bps, PE_BLK);
     reply(h);
+    vfm_ring_bytes = st_ring_size;
     uint32_t seq = 0, overruns = 0, pend_gap = 0, idle = 0; unsigned fnl = 0, fb = 0; int64_t ft_us = 0;
     const char *why = "stop";
     int64_t last_progress = esp_timer_get_time(); unsigned last_tail = 0;
@@ -329,6 +333,9 @@ static bool vfm_run_p8(vf_t *s) {
         uint32_t c1 = esp_cpu_get_cycle_count();
         if (!fb) ft_us = t16 / 16;
         pend_gap += gap;
+        /* what the output ring can still take, less a reserve for headers and colour; an empty ring takes any field */
+        const unsigned used = ring_used(), spare = st_ring_size - used;
+        s->out_free = !used ? UINT32_MAX : spare > VFM_RING_RESERVE ? spare - VFM_RING_RESERVE : 0;
         fnl += vf_block_p8(s, x, PE_BLK, gap, t16, out + fnl * rec, maxl - fnl);
         pe_done(&e);
         if (++fb >= PFR || fnl + 6 > maxl) {
@@ -376,6 +383,7 @@ static bool vfm_run_p8(vf_t *s) {
     }
     pe_stop(&e);
     ring_close();
+    vfm_overruns = overruns;
     vf_last = *s; vf_have = true;
     if (vc) { vc_last = *vc; vc_last.out = NULL; vc_have = true; vf_last.vc = &vc_last; s->vc = NULL; }
     snprintf(h, sizeof(h), "END VFM %" PRIu32 " %" PRIu32 " %" PRIu64 " %" PRIu32 " %" PRIu32 " %" PRIu32 " %" PRIu32 " %s\n", seq, e.blocks, e.lost, overruns,
